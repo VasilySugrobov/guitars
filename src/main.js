@@ -20,6 +20,7 @@ function read() {
   if (!h.has('veneer') && h.has('body') && STEPS.find(s => s.id === 'veneer').options.includes(c.body)) c.veneer = c.body;
   return c;
 }
+const touch = matchMedia('(hover: none)');
 let config = read(), step = 0, stage, info = { outlines: {}, om: null }, chips = new Map(), toastT = 0;
 const nameOf = (s, v = config[s.id]) => s.options ? LOOKS[v].name : SHAPES.find(x => x.id === v).name;
 const status = t => { $('status').textContent = t; $('status').style.opacity = t ? 1 : 0; };
@@ -68,7 +69,7 @@ function open(i) {
   if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
   $('next').innerHTML = i < TABS.length - 1 ? `Далее: ${TABS[i + 1].tab} ${ARROW}` : 'Спецификация';
 }
-const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || 'Своё сочетание. Наведите на готовое, чтобы примерить его.'; };
+const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || (touch.matches ? 'Своё сочетание. Нажмите на готовое, чтобы выбрать его.' : 'Своё сочетание. Наведите на готовое, чтобы примерить его.'); };
 // Примерка: навели на доску — гитара её показывает, увели — вернулась к выбранному
 let trying = 0, tried = false;
 function preview(s, id) {
@@ -97,7 +98,14 @@ function ghost(v, ms) {
   $('ghost').setAttribute('aria-pressed', v > 0); $('glass').value = v; $('glass').style.setProperty('--p', v * 100 + '%'); $('glass').setAttribute('aria-valuetext', Math.round(v * 100) + ' %');
   if (v > .05) glass = v; stage.setGhost(v, ms);
 }
-$('ghost').onclick = () => stage?.ready && ghost($('ghost').getAttribute('aria-pressed') === 'true' ? 0 : glass, 600);
+const phone = matchMedia('(max-width: 820px)'), drawer = open => $('glassbox').classList.toggle('open', open);
+$('ghost').onclick = () => {
+  if (!stage?.ready) return; const on = $('ghost').getAttribute('aria-pressed') === 'true';
+  if (!phone.matches) return ghost(on ? 0 : glass, 600);
+  // на телефоне первое нажатие выдвигает ползунок, второе убирает его и закрывает корпус
+  if ($('glassbox').classList.contains('open')) { drawer(false); ghost(0, 600); } else { drawer(true); if (!on) ghost(glass, 600); }
+};
+$('stage').addEventListener('pointerdown', () => drawer(false));      // нажали на гитару — ползунок спрятался, выбранное осталось
 $('glass').oninput = e => stage?.ready && ghost(+e.target.value, 0);
 // звук: нажатая струна звучит и дрожит
 const strike = (n, fret, at = 0, power = 1) => { pluck(n, fret, at, power); stage.pluck(n, at); };
@@ -142,7 +150,7 @@ function shop() {
   }
   const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = E > .5 ? 'Собрать' : 'Разобрать'; $('reset').disabled = !stage.touched && E < .001;
   const g = stage.selected && stage.groups.get(stage.selected);
-  if (!g) return $('picked').replaceChildren(el('div', { textContent: 'Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место. За пустое место двигается вся гитара, нажатым колесом она вращается.' }));
+  if (!g) return $('picked').replaceChildren(el('div', { textContent: 'Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место. ' + (touch.matches ? 'Проведите по пустому месту, чтобы повернуть гитару, двумя пальцами приблизьте.' : 'За пустое место двигается вся гитара, нажатым колесом она вращается.') }));
   const list = g.meshes.filter(m => m.userData.used), b = list.reduce((a, m) => a.union(m.geometry.boundingBox), list[0].geometry.boundingBox.clone()), s = ['x', 'y', 'z'].map(k => b.max[k] - b.min[k]).sort((p, q) => q - p);
   const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${list.length > 1 ? 'Габарит всех вместе' : 'Габарит'} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} мм.`);
   const buttons = [act(g.hidden ? 'Показать' : 'Спрятать', () => hide(g.id))]; if (g.dragTo.length() > 1) buttons.unshift(act('Вернуть на место', () => { g.dragTo.set(0, 0, 0); stage.invalidate(); shop(); }));
@@ -190,7 +198,7 @@ $('shot').onclick = async () => {
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--pt', e.target.offsetHeight + 'px')).observe($('panel'));
 function measure() {
   if (!stage) return; const W = innerWidth, H = innerHeight, p = $('panel').getBoundingClientRect(), x = p.right + 30;
-  stage.resize(W <= 820 ? { x: 14, y: 116, w: W - 28, h: p.top - 116 - 74 } : { x, y: 84, w: W - x - 150, h: H - 84 - 88 });
+  stage.resize(W <= 820 ? { x: 14, y: 116, w: W - 28, h: p.top - 116 - 46 } : { x, y: 84, w: W - x - 150, h: H - 84 - 88 });
 }
 
 async function start() {

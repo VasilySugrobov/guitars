@@ -51,9 +51,10 @@ canvas:focus-visible { outline-offset: -3px; }
 .views button { padding: 7px 0; min-width: 64px; text-align: right; color: var(--dim); transition: color .2s; }
 .views button:hover, .views [aria-pressed=true] { color: var(--ink); }
 .views [aria-pressed=true] { font-weight: 500; }
-.glass { position: fixed; z-index: 3; left: max(50%, var(--edge) + 556px); bottom: 20px; translate: -50%; width: 392px; display: flex; align-items: center; gap: 14px; padding: 5px 18px 5px 5px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(1.2); backdrop-filter: blur(26px) saturate(1.2); }
-.glass button { flex: none; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 14px 0 12px; border-radius: var(--r); transition: background .2s, color .2s; }
-.glass svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.glass { position: fixed; z-index: 3; left: max(50%, var(--edge) + 556px); bottom: 20px; translate: -50%; width: 280px; display: flex; align-items: center; gap: 14px; padding: 5px 5px 5px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(1.2); backdrop-filter: blur(26px) saturate(1.2); }
+.glass button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r); transition: background .2s, color .2s; }
+.glass svg { width: 20px; height: 30px; fill: none; stroke: currentColor; stroke-width: 1.15; stroke-linejoin: round; stroke-linecap: round; }
+.glass .shut { flex: none; fill: #c3c6cf; stroke: none; }
 .glass button:hover { background: rgb(255 255 255 / .1); }
 .glass button[aria-pressed=true] { background: #fff; color: #07080b; font-weight: 500; }
 
@@ -134,7 +135,10 @@ dt { color: var(--dim); } dd { text-align: right; font-weight: 500; }
   .swatches { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 8px 14px 4px; } .swatch { flex: 0 0 92px; font-size: 12.5px; } .swatch .chip { height: 72px; } .swatch > span { min-height: 2.4em; } .note { padding: 4px 0 0; min-height: 44px; }
   .side { right: 0; left: 0; top: 60px; translate: none; flex-flow: row wrap; gap: 4px 8px; align-items: center; padding-left: 14px; pointer-events: none; } .side > * { pointer-events: auto; }
   .views { flex: 0 0 calc(100% + 14px); margin: 0 0 0 -14px; padding: 0 14px; flex-direction: row; gap: 18px; overflow-x: auto; scrollbar-width: none; font-size: 14px; white-space: nowrap; } .views button { flex: none; min-width: 0; padding: 10px 0; }
-  .glass { left: 50%; width: min(330px, 100% - 28px); bottom: calc(var(--pt, 300px) + 18px); }
+  /* на телефоне видна одна кнопка в углу, ползунок выезжает из неё влево */
+  .glass { left: auto; right: 14px; translate: none; bottom: calc(var(--pt, 300px) + 20px); width: 46px; gap: 0; padding: 0; overflow: hidden; border-radius: 12px; transition: width .32s cubic-bezier(.2, .8, .2, 1), padding .32s; }
+  .glass > :not(button) { opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s; } .glass input { flex: 1; width: 0; min-width: 0; } .glass .shut { width: 0; }
+  .glass.open { width: min(270px, 100% - 28px); padding-left: 14px; gap: 12px; } .glass.open > :not(button) { opacity: 1; visibility: visible; } .glass.open .shut { width: 20px; }
   .parts { display: none; } .picked { min-height: 0; padding: 0 14px 14px; }
 }
 @media (max-height: 900px) and (min-width: 821px) { dl { margin: 10px 0 12px; } dl div { padding: 5px 0; } .tabs button { min-height: 29px; } .tabs .gap { margin-top: 6px; } }
