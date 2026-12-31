@@ -36,6 +36,19 @@ export function rosetteRing(parts, [cx, r0, r1] = ROSETTE) {
   const P = [], N = [], I = []; for (const n of names) { const g = parts.get(n), o = P.length / 3; for (const v of g.attributes.position.array) P.push(v); for (const v of g.attributes.normal.array) N.push(v); for (const v of g.index.array) I.push(v + o); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); g.computeBoundingBox(); g.computeBoundingSphere(); return [g, names];
 }
+/** Кнопка ремня на пятке: головка как у кнопки на хвосте, вместо конуса шуруп. В CAD её пока нет, место ищется по поверхности грифа.
+ *  Точка выбрана между футорками пятки, чтобы шуруп шёл в цельное дерево. -> { StrapPin, StrapScrew } */
+export function strapButton(parts, x = 344, z = -46, length = 20) {
+  const neck = parts.get('Neck'), pin = parts.get('EndPin'); if (!neck || !pin) return null;
+  const hit = new THREE.Raycaster(new THREE.Vector3(x, 60, z), new THREE.Vector3(0, -1, 0)).intersectObject(new THREE.Mesh(neck))[0]; if (!hit) return null;
+  const p = pin.attributes.position, src = pin.index.array, b = pin.boundingBox, mid = (b.min.z + b.max.z) / 2, I = []; let face = 1e9;
+  for (let i = 0; i < p.count; i++) if (Math.hypot(p.getY(i), p.getZ(i) - mid) > 6) face = Math.min(face, p.getX(i));      // плоскость, которой кнопка прижата к дереву
+  for (let i = 0; i < src.length; i += 3) if ([0, 1, 2].every(k => p.getX(src[i + k]) > face - .05)) I.push(src[i], src[i + 1], src[i + 2]);
+  const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(1, 0, 0), hit.normal)).setPosition(hit.point.addScaledVector(hit.normal, -.5));
+  const done = g => { g.applyMatrix4(turn); g.computeBoundingBox(); g.computeBoundingSphere(); return g; };
+  const head = pin.clone().setIndex(I).translate(-face, 0, -mid), screw = new THREE.LatheGeometry([[0, -length], [1.2, 3 - length], [1.75, 6 - length], [1.75, -.1], [4.2, 0], [4.2, .3], [0, .3]].map(q => new THREE.Vector2(...q)), 32).rotateZ(-Math.PI / 2);
+  return { StrapPin: done(head), StrapScrew: done(screw) };
+}
 const ROSETTE = [503.67, 56.6, 62.6];      // центр отверстия по x и границы среднего кольца, мм
 const unit = (...v) => { const l = Math.hypot(...v) || 1; return v.map(a => a / l); };
 /** Кромки верхних граней: направленные рёбра, у которых нет пары */

@@ -1,7 +1,7 @@
 // Сцена: гитара, свет, вращение, разборка.
 // Единицы — миллиметры модели: x вдоль струн от порожка к хвосту, y к дискантам, z от деки к зрителю.
 import * as THREE from 'three';
-import { loadParts, purfStrip, rosetteRing } from './model.js';
+import { loadParts, purfStrip, rosetteRing, strapButton } from './model.js';
 import { createLook, shared } from './materials.js';
 import { LOOKS, FIXED, GROUPS, lookOf, baseName, offsetOf, shellOf, cutOf } from './catalog.js';
 
@@ -69,12 +69,17 @@ export class Stage extends EventTarget {
   }
 
   // ---------- модель ----------
-  async load(variant) {
-    const load = k => this.sets[k] ??= loadParts(`assets/model/${k}.bin`).then(p => this.#add(k, p)).catch(e => { delete this.sets[k]; throw e; });
-    await Promise.all([load('common'), load(variant)]);
+  /** Загрузить набор деталей заранее, не показывая */
+  prepare(k) { return this.sets[k] ??= loadParts(`assets/model/${k}.bin`).then(p => this.#add(k, p)).catch(e => { delete this.sets[k]; throw e; }); }
+  /** Корпус и колки. Колки идут вместе с грифом и накладкой головы: у каждой модели свои отверстия */
+  async load({ shape: variant, gear }) {
+    const mine = this.turn = (this.turn || 0) + 1;
+    await Promise.all(['common', variant, gear].map(k => this.prepare(k)));
+    if (!this.strap) { this.strap = true; this.#add('common', new Map(Object.entries(strapButton(new Map(this.meshes.map(m => [m.name, m.geometry]))) || {}))); }
     await Promise.all(this.fresh || []); this.fresh = null;      // снимки дерева приходят вместе с деталями
-    this.variant = variant; this.#measureSides(variant);
-    for (const m of this.meshes) m.userData.used = m.userData.set === 'common' || m.userData.set === variant;
+    if (mine !== this.turn) return;      // пока грузилось, выбрали другое
+    this.variant = variant; this.gear = gear; this.#measureSides(variant);
+    for (const m of this.meshes) m.userData.used = ['common', variant, gear].includes(m.userData.set);
     this.#visible(); this.invalidate();
   }
   /** Настоящая длина обечайки от хвоста: без неё рисунок на талии и боках растягивался бы */
@@ -107,7 +112,7 @@ export class Stage extends EventTarget {
     for (const [name, geo] of parts) {
       const [, slot, axis, inside] = lookOf(name), def = GROUPS.find(g => g.re.test(baseName(name)));
       const g = this.groups.get(def ? def.id : 'blocks'), shell = shellOf(name), look = this.#look(slot, axis, inside, shell), m = new THREE.Mesh(geo, look.base), to = V(...offsetOf(name, g));
-      m.castShadow = m.receiveShadow = true; m.name = name;
+      m.castShadow = m.receiveShadow = true; m.name = name; m.visible = false;
       // дальние слои трогаются первыми, поэтому детали не проходят друг сквозь друга
       m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);
     }
@@ -134,7 +139,7 @@ export class Stage extends EventTarget {
   go(name, ms = 1100) {
     const v = this.at(name); this.view = name; this.turned = false; this.spin.set(0, 0, 0); this.roll.set(0, 0);
     const q0 = this.q.clone(), p0 = this.pivot.clone(), z0 = this.zoom, n0 = this.pan.clone(), p1 = V(...v.at), dist0 = this.dist, to = this.fit(v, name === 'apart' ? 1 : 0);
-    this.dispatchEvent(new Event('view'));
+    this.home2 = to.pan; this.focus = null; this.back = false; this.dispatchEvent(new Event('view'));
     return this.tween('view', ms, t => {
       this.q.slerpQuaternions(q0, v.q, t); this.pivot.lerpVectors(p0, p1, t); this.pan.lerpVectors(n0, to.pan, t);
       this.zoom = this.zoomTo = z0 ** (1 - t); this.dist = dist0 * (to.dist / dist0) ** t;
@@ -181,7 +186,7 @@ export class Stage extends EventTarget {
     this.#sharp(this.dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     this.camera.setViewOffset(w, h, w / 2 - (this.free.x + this.free.w / 2), h / 2 - (this.free.y + this.free.h / 2), w, h);
     if (!this.turned && !this.tweens.has('view')) this.q.copy(this.at(this.view).q);
-    const f = this.fit(this.at(this.view), this.view === 'apart' ? 1 : 0); this.dist = f.dist; if (!this.turned) this.pan.copy(f.pan); this.invalidate();
+    const f = this.fit(this.at(this.view), this.view === 'apart' ? 1 : 0); this.dist = f.dist; this.home2 = f.pan; if (!this.turned) this.pan.copy(f.pan); this.invalidate();
   }
 
   invalidate() { this.raf ??= requestAnimationFrame(t => this.#frame(t)); }
@@ -192,10 +197,11 @@ export class Stage extends EventTarget {
       if (t >= 1) { if (this.tweens.get(k) === w) this.tweens.delete(k); w.done(); } else busy = true;
     }
     if (this.plucks) { let live = false; for (let i = 0; i < 6; i++) { const p = this.plucks[i], t = p ? (now - p) / 1000 : 9, on = t < 1.1; shared.uPluck.value[i] = on && t >= 0 ? 1.5 * Math.exp(-t * 4) * Math.sin(t * 95 + i) : 0; live ||= on; } if (live) busy = true; else this.plucks = null; }
-    if (!this.held && this.spin.lengthSq() > 1e-3) { this.#turn(this.spin.x * dt, this.spin.y * dt, 0); this.spin.multiplyScalar(Math.exp(-dt * 3.2)); busy = true; }
-    const f = 1 - Math.exp(-dt * 16);
+    if (!this.held && this.spin.lengthSq() > 1e-3) { this.#turn(this.spin.x * dt, this.spin.y * dt, 0); this.spin.multiplyScalar(Math.exp(-dt * 4.5)); busy = true; }
+    const f = 1 - Math.exp(-dt * 13);
     if (this.roll.lengthSq() > 1e-7) { const r = reduced.matches ? 1 : f; this.#turn(this.roll.x * r, this.roll.y * r, 0); this.roll.multiplyScalar(1 - r); busy = true; }      // шаг колеса доезжает плавно
-    if (Math.abs(this.zoomTo / this.zoom - 1) > .001) { this.zoom *= (this.zoomTo / this.zoom) ** f; busy = true; } else this.zoom = this.zoomTo;
+    if (Math.abs(this.zoomTo / this.zoom - 1) > .001) { const u = this.#unit(); this.zoom *= (this.zoomTo / this.zoom) ** f; if (this.focus && !this.back) this.#keep(this.focus, u); busy = true; } else this.zoom = this.zoomTo;
+    if (this.back) { const d = this.home2.distanceTo(this.pan); if (d > .5) { this.pan.lerp(this.home2, f * .6); busy = true; } else this.back = false; }      // отдалили целиком — гитара возвращается на середину
     for (const g of this.groups.values()) if (g.drag.distanceToSquared(g.dragTo) > .01) { g.drag.lerp(g.dragTo, reduced.matches ? 1 : f); busy = true; } else g.drag.copy(g.dragTo);
     if (busy) this.#pace(dt, true); this.draw(); if (!busy) this.#pace(dt, false);
     this.last = busy ? now : 0; this.dispatchEvent(new Event('frame'));
@@ -272,12 +278,32 @@ export class Stage extends EventTarget {
   #turn(ax, ay, az) { const t = (a, v) => v && this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(a, v)); t(Y, ax); t(X, ay); t(Z, az); this.q.normalize(); }
   #stop() { this.tweens.get('view')?.done(); this.tweens.delete('view'); this.turned = true; this.dispatchEvent(new Event('touch')); }
   #unit() { return 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / this.canvas.clientHeight; }      // мм в пикселе
-  #zoomBy(k) { this.zoomTo = clamp(this.zoomTo * k, .45, 14); this.#stop(); this.invalidate(); }
+  /** k — во сколько раз ближе, at — точка экрана от середины, которая остаётся на месте */
+  #zoomBy(k, at = null) {
+    this.#stop(); this.focus = at; this.zoomTo = clamp(this.zoomTo * k, .45, 14); this.back = k < 1 && this.zoomTo < 1.08;
+    if (this.back) this.#pivotTo(this.#middle()); this.invalidate();
+  }
+  /** Масштаб изменился: сдвигаем так, чтобы под точкой at осталось то же место. u — прежние миллиметры в пикселе */
+  #keep(at, u, from = at) { const v = this.#unit(); this.pan.x += at.x * v - from.x * u; this.pan.y -= at.y * v - from.y * u; }
+  #middle() { return V(...(VIEWS[this.view]?.at || MID)); }
+  /** Новая точка вращения; картинка при этом не меняется */
+  #pivotTo(p) {
+    const o = p.clone().sub(this.pivot).applyQuaternion(this.q), d = this.dist / this.zoom, k = d / (d - o.z); if (!(k > .2 && k < 5)) return;
+    this.pivot.copy(p); this.pan.x += o.x; this.pan.y += o.y; this.zoom *= k; this.zoomTo *= k;
+  }
+  /** Вблизи гитара вращается и приближается вокруг места под указателем, издалека вращается вокруг своей середины */
+  #anchor(points, near = this.#unit() * this.free.h < 560) {
+    if (!near) return this.#pivotTo(this.#middle());
+    this.draw(); for (const e of points) { const h = this.pick(e); if (h) return this.#pivotTo(this.rig.worldToLocal(h.point.clone())); }
+  }
+  #from(e) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left - this.free.x - this.free.w / 2, y: e.clientY - r.top - this.free.y - this.free.h / 2 }; }      // от середины свободного места: туда смотрит камера
+  #calm() { return clamp(Math.sqrt(this.#unit() * this.free.h / 850), .35, 1); }      // вблизи вращение медленнее
   #input() {
-    const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null;
+    const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null, turning = false, twist = 0;
+    const center = () => ({ clientX: this.free.x + this.free.w / 2, clientY: this.free.y + this.free.h / 2 });
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointerdown', e => {
-      c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.held = true; this.spin.set(0, 0, 0); prev = null;
+      c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.held = true; this.spin.set(0, 0, 0); this.roll.set(0, 0); this.back = false; this.zoomTo = this.zoom; prev = null; turning = false; twist = 0;
       if (P.size > 1) { moved = 99; grab = null; return; }
       moved = 0; pan = e.pointerType === 'mouse' && e.button === 0 && !e.shiftKey; const hit = e.button === 0 && !e.shiftKey && this.pick(e);
       grab = this.mode === 'shop' && hit ? { g: hit.group, from: hit.group.dragTo.clone(), p: hit.point.clone(), x: e.clientX, y: e.clientY } : null;
@@ -287,8 +313,11 @@ export class Stage extends EventTarget {
       if (!p) { if (e.pointerType === 'mouse' && !this.wait) { this.wait = true; requestAnimationFrame(() => { this.wait = false; if (!P.size && !this.tweens.size) this.hover(this.pick(e)?.group.id); }); } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       if (P.size === 2) {
-        const [a, b] = [...P.values()], n = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) };
-        if (prev) { this.#stop(); this.zoomTo = this.zoom = clamp(this.zoom * n.d / prev.d, .45, 14); const u = this.#unit(); this.pan.x += (n.x - prev.x) * u; this.pan.y -= (n.y - prev.y) * u; let t = prev.a - n.a; if (Math.abs(t) > 3) t = 0; this.#turn(0, 0, t); }
+        const [a, b] = [...P.values()], n = { ...this.#from({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }), d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) };
+        if (prev) {
+          this.#stop(); const u = this.#unit(); this.zoomTo = this.zoom = clamp(this.zoom * n.d / prev.d, .45, 14); this.#keep(n, u, prev);
+          let t = prev.a - n.a; if (Math.abs(t) > 3) t = 0; if (Math.abs(twist) < .22) twist += t; else this.#turn(0, 0, t);      // лёгкий перекос пальцев при щипке гитару не закручивает
+        } else this.#anchor([{ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }], true);
         prev = n; this.invalidate(); return;
       }
       if (moved < 5) return;
@@ -299,7 +328,7 @@ export class Stage extends EventTarget {
       } else {
         this.#stop(); c.classList.add('grabbing');
         if (pan) { const u = this.#unit(); this.pan.x += dx * u; this.pan.y -= dy * u; }
-        else { const k = .0062 / Math.sqrt(Math.max(1, this.zoom)); this.#turn(dx * k, dy * k, 0); const s = Math.max(8, e.timeStamp - (p.t || 0)) / 1000; if (s < .1) this.spin.lerp(V(dx * k / s, dy * k / s, 0), .35); }
+        else { if (!turning) { turning = true; this.#anchor(e.pointerType === 'mouse' ? [e, center()] : [center(), e]); } const k = (e.pointerType === 'mouse' ? .0042 : .005) * this.#calm(); this.#turn(dx * k, dy * k, 0); const s = Math.max(8, e.timeStamp - (p.t || 0)) / 1000; if (s < .1) this.spin.lerp(V(dx * k / s, dy * k / s, 0), .35); }
         p.t = e.timeStamp;
       }
       this.invalidate();
@@ -307,7 +336,7 @@ export class Stage extends EventTarget {
     const up = e => {
       const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); prev = null; c.classList.remove('grabbing');
       if (P.size) return; this.held = false;
-      if (e.timeStamp - (p.t || 0) > 60 || pan || reduced.matches) this.spin.set(0, 0, 0); this.spin.clampLength(0, 7);
+      if (e.timeStamp - (p.t || 0) > 60 || pan || reduced.matches) this.spin.set(0, 0, 0); this.spin.clampLength(0, 2.6);
       if (grab?.on) { if (grab.g.dragTo.length() < 9) grab.g.dragTo.set(0, 0, 0); this.dispatchEvent(new Event('moved')); }      // почти на месте — встаёт на место
       else if (moved < 5 && e.type === 'pointerup') {
         const at = this.pick(e), id = at?.group.id || null, twice = id && id === tapId && e.timeStamp - tapT < 350; tapId = id; tapT = e.timeStamp;
@@ -319,16 +348,16 @@ export class Stage extends EventTarget {
     c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => P.size || this.hover(undefined));
     // Прокрутка приближает, левая кнопка двигает, нажатое колесо и правая кнопка вращают. На трекпаде вращает прокрутка с Cmd
     c.addEventListener('wheel', e => {
-      e.preventDefault(); const d = v => clamp(v * (e.deltaMode ? 16 : 1), -120, 120);
-      if (!e.metaKey) return this.#zoomBy(Math.exp(-d(e.deltaY) * (e.ctrlKey ? .012 : .0022)));
-      const k = .0036 / Math.sqrt(Math.max(1, this.zoom)); this.#stop(); this.spin.set(0, 0, 0); this.roll.x -= d(e.deltaX) * k; this.roll.y -= d(e.deltaY) * k; this.invalidate();
+      e.preventDefault(); const d = v => clamp(v * (e.deltaMode ? 16 : 1), -80, 80), fresh = e.timeStamp - wheelT > 300; wheelT = e.timeStamp;
+      if (!e.metaKey) { if (fresh && e.deltaY < 0) this.#anchor([e], true); return this.#zoomBy(Math.exp(-d(e.deltaY) * (e.ctrlKey ? .01 : .0014)), this.#from(e)); }
+      if (fresh) this.#anchor([e, center()]); const k = .0028 * this.#calm(); this.#stop(); this.spin.set(0, 0, 0); this.roll.x -= d(e.deltaX) * k; this.roll.y -= d(e.deltaY) * k; this.invalidate();
     }, { passive: false });
     c.addEventListener('mousedown', e => e.button === 1 && e.preventDefault());      // иначе Windows включает автопрокрутку
-    let gs = 1;      // щипок на трекпаде в Safari
-    c.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; });
-    c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; this.#zoomBy(e.scale / gs); gs = e.scale; });
+    let gs = 1, wheelT = -1e9;      // щипок на трекпаде в Safari
+    c.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; if (!P.size) this.#anchor([e], true); });
+    c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; this.#zoomBy(e.scale / gs, this.#from(e)); gs = e.scale; });
     c.addEventListener('keydown', e => {
-      const a = .14, m = { ArrowLeft: [-a, 0], ArrowRight: [a, 0], ArrowUp: [0, -a], ArrowDown: [0, a] }[e.key];
+      const a = .1, m = { ArrowLeft: [-a, 0], ArrowRight: [a, 0], ArrowUp: [0, -a], ArrowDown: [0, a] }[e.key];
       if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if (e.key === '+' || e.key === '=') this.#zoomBy(1.2); else if (e.key === '-') this.#zoomBy(1 / 1.2); else return; e.preventDefault();
     });
   }

@@ -44,6 +44,9 @@ export const LOOKS = {
   pickblack: { name: 'Чёрный', note: 'Глянцевый чёрный пикгард.', ...plain('#0a0909'), gloss: true },
   none: { name: 'Без пикгарда', note: 'Дека остаётся открытой целиком. Подойдёт, если играете пальцами.', kind: 'none', c: ['#000', '#000', '#000', '#000'] },
 
+  se770: { name: 'Gotoh SE770', note: 'Открытые: видно шестерню и червяк, как на довоенных гитарах.', kind: 'shot', src: 'assets/tuners/se770.jpg' },
+  sg360: { name: 'Gotoh SG360', note: 'Закрытые, в гладком литом корпусе. Механизм защищён от пыли.', kind: 'shot', src: 'assets/tuners/sg360.jpg' },
+
   chrome: { name: 'Хром', note: 'Холодный зеркальный блеск.', ...plain('#d9dbdd'), metal: .08 },
   nickel: { name: 'Никель', note: 'Теплее и мягче хрома.', ...plain('#c4bfb2'), metal: .24 },
   gold: { name: 'Золото', note: 'Тёплый акцент на голове грифа.', ...plain('#e0ad4e'), metal: .16 },
@@ -82,17 +85,18 @@ export const STEPS = [
   { id: 'purf', tab: 'Пёрфлинг', spec: 'Пёрфлинг', options: ['lines', 'herring', 'shell'] },
   { id: 'ros', tab: 'Розетка', spec: 'Розетка', options: ['rosshell', 'rosherring', 'rosrings'] },
   { id: 'guard', tab: 'Пикгард', spec: 'Пикгард', options: ['tortoise', 'pickblack', 'none'] },
-  { id: 'tuners', tab: 'Колки', spec: 'Колки', options: ['chrome', 'nickel', 'gold', 'blackhw'] },
+  { id: 'gear', tab: 'Колки', spec: 'Колки', options: ['se770', 'sg360'] },
+  { id: 'tuners', tab: 'Цвет колков', spec: 'Цвет колков', options: ['chrome', 'nickel', 'gold', 'blackhw'] },
   { id: 'finish', tab: 'Покрытие', spec: 'Покрытие', options: ['gloss', 'matte'] },
 ];
-// Готовые сочетания: форму и покрытие они не меняют
+// Готовые сочетания: форму, модель колков и покрытие они не меняют
 export const PRESETS = [
   { id: 'classic', name: 'Классика', note: 'Ель и индийский палисандр: ровный звук с долгим послезвучием.', set: { top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', tuners: 'chrome' } },
   { id: 'rare', name: 'Редкая', note: 'Бразильский палисандр, волнистый клён и перламутр по краю деки.', set: { top: 'sitka', body: 'brazilian', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'brazilian', bind: 'curly', purf: 'shell', ros: 'rosshell', guard: 'none', tuners: 'gold' } },
   { id: 'warm', name: 'Тёплая', note: 'Кедр и орех: мягкий отклик для игры пальцами.', set: { top: 'cedar', body: 'walnutflame', neck: 'walnut', board: 'pauferro', bridge: 'rosewood', veneer: 'walnutflame', bind: 'curly', purf: 'lines', ros: 'rosherring', guard: 'none', tuners: 'nickel' } },
   { id: 'plain', name: 'Простая', note: 'Ель и красное дерево, чёрный кант. Сухой, собранный звук.', set: { top: 'sitka', body: 'mahogany', neck: 'mahogany', board: 'rosewood', bridge: 'rosewood', veneer: 'mahogany', bind: 'black', purf: 'lines', ros: 'rosherring', guard: 'pickblack', tuners: 'blackhw' } },
 ];
-export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', tuners: 'chrome', finish: 'gloss' };
+export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', gear: 'se770', tuners: 'chrome', finish: 'gloss' };
 
 // ---------- детали ----------
 // Каждая сетка из CAD попадает в первую подходящую строку: [шаблон имени, материал, направление волокон, что внутри корпуса].
@@ -100,7 +104,7 @@ export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'ma
 const LOOK = [
   [/^Top$/, 'top', 'xb', 'top'], [/^Back$/, 'body', 'xb', 'back'], [/^Sides$/, 'body', 'p', 'sides'],
   [/^EndGraft$/, 'bind', 'z'], [/^HeelCap$/, 'bind', 'x'], [/^HeadOverlay$/, 'veneer', 'x'], [/^Neck$/, 'neck', 'x'],
-  [/^Fingerboard$/, 'board', 'x'], [/^Bridge$/, 'bridge', 'y'], [/^EndPin$/, '@ebony', 'x'],
+  [/^Fingerboard$/, 'board', 'x'], [/^Bridge$/, 'bridge', 'y'], [/^(EndPin|StrapPin)$/, '@ebony', 'x'], [/^StrapScrew$/, 'steel', 'x'],
   [/^Bind/, 'bind', 'p'], [/^EndLines$/, 'black', 'z'], [/^BackStripe$/, '@maple', 'x', 'back'], [/^BackStripeB$/, 'black', 'x', 'back'],
   [/^Pickguard$/, 'guard', 'x'], [/^Tuner/, 'tuners', 'x'],
   [/^(NeckBlock|TailBlock)/, '@mahogany', 'z', 'all'], [/^Lining/, '@mahogany', 'p', 'all'], [/^BridgePlate/, '@mahogany', 'y', 'all'],
@@ -137,7 +141,8 @@ export const GROUPS = [
   { id: 'top', name: 'Верхняя дека', re: /^Top$/, to: [0, 0, 200], mat: 'top' },
   { id: 'topbraces', name: 'Пружины деки', re: /^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad)/, to: [0, 0, 135], mat: 'Ситхинская ель' },
   { id: 'liningtop', name: 'Верхняя контробечайка', re: /^LiningTop/, to: [0, 0, 45], mat: 'Красное дерево' },
-  { id: 'endpin', name: 'Кнопка ремня', re: /^EndPin/, to: [95, 0, 0], mat: 'Чёрное дерево' },
+  { id: 'endpin', name: 'Кнопка ремня на хвосте', re: /^EndPin/, to: [95, 0, 0], mat: 'Чёрное дерево' },
+  { id: 'strap', name: 'Кнопка ремня на пятке', re: /^Strap/, to: nk(-28, 47, -13), mat: 'Чёрное дерево, шуруп' },
   { id: 'graft', name: 'Вставка на хвосте', re: /^End(Graft|Lines)/, to: [40, 0, 0], mat: 'bind' },
   { id: 'blocks', name: 'Клоцы', re: /^(NeckBlock|TailBlock)/, to: [0, 0, 0], mat: 'Красное дерево' },
   { id: 'sides', name: 'Обечайки', re: /^Side(s$|Brace)/, to: [0, 0, 0], mat: 'body' },

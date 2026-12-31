@@ -24,8 +24,8 @@ async function chip(url, look, w, h) {
 
 /** config — выбор, d — размеры модели, stage — сцена. -> Blob */
 export async function makeProject({ config, d, stage }) {
-  const shape = SHAPES.find(s => s.id === config.shape), cut = config.shape === 'om-cut', of = id => LOOKS[config[id]], opts = STEPS.filter(s => s.options);
-  const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(opts.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
+  const shape = SHAPES.find(s => s.id === config.shape), cut = config.shape === 'om-cut', of = id => LOOKS[config[id]], opts = STEPS.filter(s => s.options), looks = opts.filter(s => s.id !== 'gear');
+  const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(looks.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
   const doc = new Pdf({ title: 'Проект гитары ' + shape.name, width: W, height: H, fonts: { r, b } }), logo = document.querySelector('#logo path').getAttribute('d');
   const small = Math.min(screen.width, screen.height) < 600 ? .6 : 1, px = v => Math.round(v * 9.5 * small);      // около 240 точек на дюйм
   const shot = async (view, w, h, o = {}) => { await pause(); return stage.render(view, px(w), px(h), { paint: backdrop, ...o }); };
@@ -45,7 +45,7 @@ export async function makeProject({ config, d, stage }) {
 
   // 3. Материалы
   doc.page(); title('Материалы'); const cw = 61, gap = (W - 32 - cw * 4) / 3;
-  for (const [i, s] of opts.entries()) {
+  for (const [i, s] of looks.entries()) {
     const o = of(s.id), x = 16 + i % 4 * (cw + gap), y = 38 + Math.floor(i / 4) * 56; doc.image(await chip(chips.get(config[s.id] + '@2'), o, cw, 25), x, y, cw, 25, 1.5);
     doc.text(s.spec, x, y + 30.5, { size: 8.5, color: DIM }); doc.text(o.name, x, y + 35.7, { size: 11.5, font: 'b', color: INK }); doc.text(o.note, x, y + 40.4, { size: 8.5, color: DIM, wrap: cw });
   }
@@ -74,8 +74,8 @@ export async function makeProject({ config, d, stage }) {
     return y + 9;
   };
   let y = table(x0, 41, 'Комплектация', [['Форма корпуса', shape.name], ...opts.map(s => [s.spec, of(s.id).name])]);
-  table(x0, y, 'Голова', [['Длина', mm(d.head[0]) + ' мм'], ['Ширина вверху', mm(d.head[1]) + ' мм'], ['Толщина', `${mm(d.head[2])} мм и накладка 2 мм`], ['Угол', mm(d.head[3]) + '°'], ['Колки', 'Gotoh SE770']]);
+  table(x0, y, 'Голова', [['Длина', mm(d.head[0]) + ' мм'], ['Ширина вверху', mm(d.head[1]) + ' мм'], ['Толщина', `${mm(d.head[2])} мм и накладка 2 мм`], ['Угол', mm(d.head[3]) + '°']]);
   y = table(x0 + col + 12, 41, 'Гриф', [['Мензура', mm(d.scale) + ' мм'], ['Лады', `${d.frets}, до корпуса ${d.join}`], ['Ширина у порожка', mm(d.nut) + ' мм'], ['Ширина на 12-м ладу', mm(d.w12) + ' мм'], ['Толщина, 1-й и 9-й лад', `${mm(Math.round(d.neck[0] * 10) / 10)} и ${mm(Math.round(d.neck[1] * 10) / 10)} мм`], ['Радиус накладки', mm(d.radius) + ' мм'], ['Крепление', 'болты M6, без клея']]);
-  table(x0 + col + 12, y, 'Корпус', [['Длина', mm(d.body[0]) + ' мм'], ['Ширина внизу', mm(d.body[1]) + ' мм'], ['Ширина в талии', mm(d.body[2]) + ' мм'], ['Ширина вверху', mm(d.body[3]) + ' мм'], ['Глубина у пятки', mm(d.depth[0]) + ' мм'], ['Глубина у хвоста', mm(d.depth[1]) + ' мм'], ['Толщина деки', mm(d.thick[0]) + ' мм'], ['Толщина дна', mm(d.thick[1]) + ' мм'], ['Толщина обечаек', mm(d.thick[2]) + ' мм'], ['Радиус деки', mm(Math.round(d.dome[0])) + ' мм'], ['Радиус дна', mm(Math.round(d.dome[1])) + ' мм'], ['Резонаторное отверстие', mm(d.hole) + ' мм'], ['Разнос струн на бридже', mm(d.spread) + ' мм']]);
+  table(x0 + col + 12, y, 'Корпус', [['Длина', mm(d.body[0]) + ' мм'], ['Ширина внизу', mm(d.body[1]) + ' мм'], ['Ширина в талии', mm(d.body[2]) + ' мм'], ['Ширина вверху', mm(d.body[3]) + ' мм'], ['Глубина у пятки', mm(d.depth[0]) + ' мм'], ['Глубина у хвоста', mm(d.depth[1]) + ' мм'], ['Толщина деки', mm(d.thick[0]) + ' мм'], ['Толщина дна', mm(d.thick[1]) + ' мм'], ['Толщина обечаек', mm(d.thick[2]) + ' мм'], ['Радиус деки', mm(Math.round(d.dome[0])) + ' мм'], ['Радиус дна', mm(Math.round(d.dome[1])) + ' мм'], ['Резонаторное отверстие', mm(d.hole) + ' мм'], ['Разнос струн на бридже', mm(d.spread) + ' мм'], ['Кнопки ремня', 'на хвосте и на пятке']]);
   return doc.blob();
 }

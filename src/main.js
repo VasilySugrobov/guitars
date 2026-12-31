@@ -35,7 +35,7 @@ const change = (s, id) => s.id === 'set' ? PRESETS.find(p => p.id === id).set : 
 const tabs = TABS.map((s, i) => {
   const b = el('button', { type: 'button', id: 'tab-' + s.id, className: s.gap ? 'gap' : '', onclick: () => open(i) }, s.tab, el('span'), el('img', { className: 'mini', alt: '', hidden: true, draggable: false }));
   // наведение на строку подсвечивает деталь на гитаре
-  b.onmouseenter = () => stage?.ready && s.options && stage.glow(...GROUPS.filter(g => g.mat === s.id).map(g => g.id)); b.onmouseleave = () => stage?.ready && stage.glow();
+  b.onmouseenter = () => stage?.ready && s.options && stage.glow(...GROUPS.filter(g => g.mat === (s.id === 'gear' ? 'tuners' : s.id)).map(g => g.id)); b.onmouseleave = () => stage?.ready && stage.glow();
   b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'options'); return b;
 });
 $('tabs').append(...tabs);
@@ -66,25 +66,30 @@ function open(i) {
     return l;
   }));
   box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  if (stage?.ready && s.id === 'gear') for (const o of items) stage.prepare(o.id).catch(() => {});
   if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
   $('next').innerHTML = i < TABS.length - 1 ? `Далее: ${TABS[i + 1].tab} ${ARROW}` : 'Спецификация';
 }
 const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || (touch.matches ? 'Своё сочетание. Нажмите на готовое, чтобы выбрать его.' : 'Своё сочетание. Наведите на готовое, чтобы примерить его.'); };
 // Примерка: навели на доску — гитара её показывает, увели — вернулась к выбранному
 let trying = 0, tried = false;
+// корпус и колки — отдельные файлы с деталями, остальное меняет только материал
+const same = c => stage.variant === c.shape && stage.gear === c.gear;
+async function show(c, ms) { if (!same(c) || loading) { loading++; try { await stage.load(c); } finally { loading--; } if (!same(c)) return; } return stage.apply(c, ms); }
+let loading = 0;
 function preview(s, id) {
   clearTimeout(trying); if (!stage?.ready) return;
   trying = setTimeout(() => {
-    if (!s) { if (tried) { tried = false; stage.apply(config, 260).catch(() => {}); note(); } return; }
-    tried = true; stage.apply({ ...config, ...change(s, id) }, 260).catch(() => {}); note(id);
+    if (!s) { if (tried) { tried = false; show(config, 260).catch(() => {}); note(); } return; }
+    tried = true; show({ ...config, ...change(s, id) }, 260).catch(() => {}); note(id);
   }, s ? 110 : 90);
 }
 const save = () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); voice(config.top, config.body); note(); labels(); };
 async function choose(s, id) {
   clearTimeout(trying); tried = false; const before = config; config = { ...config, ...change(s, id) }; save(); if (!stage?.ready) return;
-  const back = t => { config = before; save(); open(step); stage.apply(config).catch(() => {}); toast(t); };
-  if (s.id !== 'shape') return stage.apply(config, 420).catch(() => back('Снимок этого дерева не загрузился. Проверьте соединение и выберите его ещё раз.'));
-  try { await stage.load(id); stage.apply(config); } catch { back('Этот корпус не загрузился. Проверьте соединение и выберите его ещё раз.'); }
+  const back = t => { config = before; save(); open(step); show(config).catch(() => {}); toast(t); };
+  const what = { shape: 'Этот корпус не загрузился', gear: 'Эти колки не загрузились' }[s.id] || 'Снимок этого дерева не загрузился', mine = config;
+  return show(config, s.id === 'shape' ? 0 : 420).catch(() => config === mine && back(what + '. Проверьте соединение и выберите ещё раз.'));
 }
 $('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
 
@@ -179,7 +184,7 @@ $('copy').onclick = async () => { try { await navigator.clipboard.writeText('Vas
 // ---------- проект в PDF ----------
 let making = false;
 async function project() {
-  if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')], was = buttons.map(b => b.textContent); clearTimeout(trying); if (tried) { tried = false; await stage.apply(config); }
+  if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')], was = buttons.map(b => b.textContent); clearTimeout(trying); if (tried) { tried = false; await show(config); }
   for (const b of buttons) { b.disabled = true; b.textContent = 'Собираю PDF…'; }
   try {
     const blob = await makeProject({ config: { ...config }, d: { ...info.om, outline: info.outlines.om }, stage }), a = el('a', { href: URL.createObjectURL(blob), download: `Гитара ${nameOf(STEPS[0])} ${new Date().toLocaleDateString('sv')}.pdf` });
@@ -198,7 +203,7 @@ $('shot').onclick = async () => {
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--pt', e.target.offsetHeight + 'px')).observe($('panel'));
 function measure() {
   if (!stage) return; const W = innerWidth, H = innerHeight, p = $('panel').getBoundingClientRect(), x = p.right + 30;
-  stage.resize(W <= 820 ? { x: 14, y: 116, w: W - 28, h: p.top - 116 - 46 } : { x, y: 84, w: W - x - 150, h: H - 84 - 88 });
+  stage.resize(W <= 820 ? { x: 14, y: 90, w: W - 28, h: p.top - 90 - 34 } : { x, y: 66, w: W - x - 122, h: H - 66 - 64 });
 }
 
 async function start() {
@@ -206,7 +211,7 @@ async function start() {
   try { stage = new Stage($('stage')); } catch { return status('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.'); }
   window.stage = stage; voice(config.top, config.body); stage.config = config; stage.view = 'hero';
   fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
-  try { await stage.load(config.shape); } catch (e) { console.error(e); return status('Модель не загрузилась. Проверьте соединение и обновите страницу.'); }
+  try { await stage.load(config); } catch (e) { console.error(e); return status('Модель не загрузилась. Проверьте соединение и обновите страницу.'); }
   await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
   stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
@@ -219,5 +224,5 @@ async function start() {
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
   setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); }, 60);
 }
-addEventListener('hashchange', () => { const c = read(), sh = c.shape !== config.shape; config = c; voice(c.top, c.body); if (!stage?.ready) return; (sh ? stage.load(c.shape) : Promise.resolve()).then(() => { stage.apply(c); open(step); labels(); }); });
+addEventListener('hashchange', () => { const c = read(); config = c; voice(c.top, c.body); if (!stage?.ready) return; show(c).then(() => { open(step); labels(); }).catch(() => {}); });
 start();

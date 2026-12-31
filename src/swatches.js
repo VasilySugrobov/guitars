@@ -13,6 +13,7 @@ function lacquer(g, W, H, matte) {
 }
 /** Дощечки 64 × 112 мм; для металла — шарик. k — во сколько раз крупнее, такие лежат под именем «порода@k» */
 export async function drawSwatches(jobs, k = 1) {
+  for (const [id, d] of jobs) if (d.kind === 'shot') cache.set(k > 1 ? id + '@' + k : id, d.src);
   const todo = jobs.map(([id, d]) => [k > 1 ? id + '@' + k : id, d]).filter(([id]) => !cache.has(id)); if (!todo.length) return cache;
   for (const [, d] of todo) if (d.map) board(d.map, d.kind === 'wood').catch(() => {});      // снимки качаются все сразу, рисуются по очереди
   const W = 288 * k, H = 504 * k, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping;
