@@ -1,0 +1,215 @@
+import { Stage } from './stage.js';
+import { drawSwatches } from './swatches.js';
+import { board } from './materials.js';
+import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS } from './catalog.js';
+import { makeProject, backdrop } from './project.js';
+import { pluck, voice, SCALE } from './sound.js';
+
+const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const NS = 'http://www.w3.org/2000/svg', svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const low = s => s[0].toLowerCase() + s.slice(1), mm = v => v.toLocaleString('ru', { maximumFractionDigits: 2 });
+const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9.5 3.5 14 8l-4.5 4.5"/></svg>';
+const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+
+// ---------- выбранная комплектация: живёт в адресе страницы, поэтому переживает обновление ----------
+function read() {
+  const h = new URLSearchParams(location.hash.slice(1)), c = { ...DEFAULTS };
+  for (const s of STEPS) { let v = h.get(s.id); if (v === 'walnut' && s.options?.includes('walnutflame')) v = 'walnutflame'; if (s.options ? s.options.includes(v) : SHAPES.some(x => x.id === v && !x.soon)) c[s.id] = v; }
+  // в адресах, сохранённых до разделения, накладка на голове шла вместе с корпусом
+  if (!h.has('veneer') && h.has('body') && STEPS.find(s => s.id === 'veneer').options.includes(c.body)) c.veneer = c.body;
+  return c;
+}
+let config = read(), step = 0, stage, info = { outlines: {}, om: null }, chips = new Map(), toastT = 0;
+const nameOf = (s, v = config[s.id]) => s.options ? LOOKS[v].name : SHAPES.find(x => x.id === v).name;
+const status = t => { $('status').textContent = t; $('status').style.opacity = t ? 1 : 0; };
+const toast = (t, ms = 2600) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms); };
+
+// ---------- панель выбора ----------
+// первый раздел — готовые сочетания, дальше по одному на каждую деталь
+const TABS = [{ id: 'set', tab: 'Сочетания' }, ...STEPS], preset = c => PRESETS.find(p => Object.keys(p.set).every(k => p.set[k] === c[k]));
+const itemsOf = s => s.id === 'set' ? PRESETS : s.options ? s.options.map(id => ({ id, ...LOOKS[id] })) : SHAPES;
+const chosen = s => s.id === 'set' ? preset(config)?.id : config[s.id];
+const change = (s, id) => s.id === 'set' ? PRESETS.find(p => p.id === id).set : { [s.id]: id };
+const tabs = TABS.map((s, i) => {
+  const b = el('button', { type: 'button', id: 'tab-' + s.id, className: s.gap ? 'gap' : '', onclick: () => open(i) }, s.tab, el('span'), el('img', { className: 'mini', alt: '', hidden: true, draggable: false }));
+  // наведение на строку подсвечивает деталь на гитаре
+  b.onmouseenter = () => stage?.ready && s.options && stage.glow(...GROUPS.filter(g => g.mat === s.id).map(g => g.id)); b.onmouseleave = () => stage?.ready && stage.glow();
+  b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'options'); return b;
+});
+$('tabs').append(...tabs);
+$('tabs').addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); open((step + d + TABS.length) % TABS.length); tabs[step].focus(); } });
+
+function outline(id) {
+  const p = info.outlines[id]; const s = svg('svg', { viewBox: '-4 0 48 62', class: 'chip', 'aria-hidden': 'true' }); if (!p) return s;
+  const k = 56 / 530, d = p.map(([x, y], i) => `${i ? 'L' : 'M'}${(20 + y * k).toFixed(2)} ${(56 - x * k).toFixed(2)}`).join('') + 'Z';
+  s.append(svg('path', { d }), svg('circle', { cx: 20, cy: 56 - 338 * k, r: 5, fill: 'none' })); return s;
+}
+const plank = (id, cls = 'chip') => el('img', { className: cls + (LOOKS[id].metal !== undefined ? ' metal' : ''), alt: '', src: chips.get(id) || EMPTY, draggable: false });
+function chipOf(s, o) {
+  if (s.id === 'set') { const c = el('span', { className: 'chip pair' }, plank(o.set.top, ''), plank(o.set.body, '')); return c; }
+  if (!s.options) return outline(o.id);
+  if (o.kind !== 'none') return plank(o.id);
+  const c = svg('svg', { viewBox: '0 0 72 112', class: 'chip', 'aria-hidden': 'true' }); c.append(svg('rect', { x: 1, y: 1, width: 70, height: 110, rx: 3 }), svg('path', { d: 'M1 111 71 1' })); return c;
+}
+function open(i) {
+  step = i; const s = TABS[i], items = itemsOf(s), n = items.length;
+  tabs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
+  $('options').setAttribute('aria-labelledby', 'tab-' + s.id);
+  const box = $('swatches'); box.classList.toggle('shapes', s.id === 'shape'); box.style.setProperty('--n', n > 4 ? 3 : 2); box.style.setProperty('--h', n > 2 ? '62px' : '112px');
+  box.replaceChildren(...items.map(o => {
+    const input = el('input', { type: 'radio', name: s.id, value: o.id, checked: chosen(s) === o.id, disabled: !!o.soon, onchange: () => choose(s, o.id) });
+    const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: 'Скоро' }));
+    const l = el('label', { className: 'swatch' }, input, chipOf(s, o), name);
+    if (s.id !== 'shape') { l.onpointerenter = e => e.pointerType === 'mouse' && preview(s, o.id); l.onpointerleave = () => preview(); }
+    return l;
+  }));
+  box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
+  $('next').innerHTML = i < TABS.length - 1 ? `Далее: ${TABS[i + 1].tab} ${ARROW}` : 'Спецификация';
+}
+const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || 'Своё сочетание. Наведите на готовое, чтобы примерить его.'; };
+// Примерка: навели на доску — гитара её показывает, увели — вернулась к выбранному
+let trying = 0, tried = false;
+function preview(s, id) {
+  clearTimeout(trying); if (!stage?.ready) return;
+  trying = setTimeout(() => {
+    if (!s) { if (tried) { tried = false; stage.apply(config, 260).catch(() => {}); note(); } return; }
+    tried = true; stage.apply({ ...config, ...change(s, id) }, 260).catch(() => {}); note(id);
+  }, s ? 110 : 90);
+}
+const save = () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); voice(config.top, config.body); note(); labels(); };
+async function choose(s, id) {
+  clearTimeout(trying); tried = false; const before = config; config = { ...config, ...change(s, id) }; save(); if (!stage?.ready) return;
+  const back = t => { config = before; save(); open(step); stage.apply(config).catch(() => {}); toast(t); };
+  if (s.id !== 'shape') return stage.apply(config, 420).catch(() => back('Снимок этого дерева не загрузился. Проверьте соединение и выберите его ещё раз.'));
+  try { await stage.load(id); stage.apply(config); } catch { back('Этот корпус не загрузился. Проверьте соединение и выберите его ещё раз.'); }
+}
+$('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
+
+// ---------- ракурсы ----------
+const VIEWLIST = [['hero', 'Общий'], ['front', 'Спереди'], ['back', 'Сзади'], ['side', 'Сбоку'], ['head', 'Голова'], ['board', 'Накладка'], ['body', 'Корпус'], ['hole', 'Розетка']];
+const viewButtons = VIEWLIST.map(([id, t]) => el('button', { type: 'button', textContent: t, onclick: () => stage?.ready && stage.go(id) }));
+$('views').append(...viewButtons);
+// прозрачность: кнопка включает, ползунок регулирует; в нуле она выключается сама
+let glass = .7;
+function ghost(v, ms) {
+  $('ghost').setAttribute('aria-pressed', v > 0); $('glass').value = v; $('glass').style.setProperty('--p', v * 100 + '%'); $('glass').setAttribute('aria-valuetext', Math.round(v * 100) + ' %');
+  if (v > .05) glass = v; stage.setGhost(v, ms);
+}
+$('ghost').onclick = () => stage?.ready && ghost($('ghost').getAttribute('aria-pressed') === 'true' ? 0 : glass, 600);
+$('glass').oninput = e => stage?.ready && ghost(+e.target.value, 0);
+// звук: нажатая струна звучит и дрожит
+const strike = (n, fret, at = 0, power = 1) => { pluck(n, fret, at, power); stage.pluck(n, at); };
+$('share').onclick = async () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); try { await navigator.clipboard.writeText(location.href); toast('Ссылка на эту гитару скопирована'); } catch { toast('Скопируйте ссылку из адресной строки'); } };
+function marks(free) { viewButtons.forEach((b, i) => b.setAttribute('aria-pressed', !free && VIEWLIST[i][0] === stage.view)); }
+
+// ---------- подписи с выносными линиями ----------
+const LABELS = [
+  { step: 'neck', text: 'Гриф', dx: 92, dy: 78, at: [[[205, 25, -5], [0, 1, .1]], [[205, 0, -16], [0, 0, -1]], [[205, -25, -5], [0, -1, 0]]] },
+  { step: 'body', text: 'Корпус', dx: -104, dy: 4, at: [[[575, 119, -50], [.1, 1, 0], 110, 84], [[812, -120, -55], [.6, -.8, 0]], [[770, 60, -109], [0, 0, -1]]] },
+  { step: 'top', text: 'Дека', dx: -74, dy: -96, at: [[[745, -140, -5], [0, 0, 1]]] },
+];
+for (const l of LABELS) { l.el = el('span'); l.path = svg('path', {}); $('callouts').append(l.el); $('leads').append(l.path); }
+function labels() {
+  TABS.forEach((s, i) => { const [t, m] = tabs[i].children, c = s.options && chips.get(config[s.id]); t.textContent = s.id === 'set' ? preset(config)?.name || 'Своё' : nameOf(s); m.hidden = !c; if (c) { m.src = c; m.classList.toggle('metal', LOOKS[config[s.id]].metal !== undefined); } });
+  for (const l of LABELS) { l.el.textContent = `${l.text}: ${low(nameOf(STEPS.find(s => s.id === l.step)))}`; l.w = l.el.offsetWidth; } stage?.invalidate();
+}
+function place() {
+  const hero = document.body.dataset.mode === 'config' && stage.explode < .02 && !stage.turned && ['hero', 'front', 'back', 'side'].includes(stage.view), W = innerWidth, edge = $('panel').getBoundingClientRect().right;
+  for (const l of LABELS) {
+    const c = l.at.map(([p, n, dx = l.dx, dy = l.dy]) => ({ ...stage.project(p, n), dx, dy })).sort((a, b) => b.facing - a.facing)[0], x = c.x + c.dx, y = c.y + c.dy, left = c.dx < 0, tx = left ? x - 10 - l.w : x + 10;
+    const on = hero && stage.ready && W > 820 && c.facing > .12 && tx > edge + 14 && tx + l.w < W - 110 && y < innerHeight - 24 && y > 80;
+    l.el.style.opacity = l.path.style.opacity = on ? 1 : 0; if (!on) continue;
+    l.el.style.transform = `translate(${tx.toFixed(1)}px,${(y - 11).toFixed(1)}px)`;
+    l.path.setAttribute('d', `M${c.x.toFixed(1)} ${c.y.toFixed(1)}L${(c.x + (x - c.x) * .55).toFixed(1)} ${y.toFixed(1)}H${x.toFixed(1)}`);
+  }
+}
+
+// ---------- мастерская ----------
+const rows = new Map(GROUPS.map(g => {
+  const eye = el('button', { type: 'button', className: 'eye', innerHTML: EYE, onclick: () => hide(g.id) });
+  const li = el('li', {}, el('button', { type: 'button', className: 'pick', textContent: g.name, onclick: () => stage.select(stage.selected === g.id ? null : g.id), onmouseenter: () => stage.hover(g.id), onmouseleave: () => stage.hover(undefined) }), eye);
+  li.eye = eye; $('partlist').append(li); return [g.id, li];
+}));
+const hide = id => { stage.setHidden(id, !stage.groups.get(id).hidden); shop(); };
+function material(g) { const s = STEPS.find(x => x.id === g.mat); return s ? nameOf(s) : g.mat; }
+function shop() {
+  if (!stage?.ready) return;
+  for (const [id, li] of rows) {
+    const g = stage.groups.get(id); li.classList.toggle('sel', stage.selected === id); li.classList.toggle('hot', stage.over === id); li.classList.toggle('away', g.hidden);
+    li.eye.title = g.hidden ? 'Показать' : 'Спрятать'; li.eye.setAttribute('aria-label', `${li.eye.title}: ${low(g.name)}`);
+  }
+  const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = E > .5 ? 'Собрать' : 'Разобрать'; $('reset').disabled = !stage.touched && E < .001;
+  const g = stage.selected && stage.groups.get(stage.selected);
+  if (!g) return $('picked').replaceChildren(el('div', { textContent: 'Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место. За пустое место двигается вся гитара, нажатым колесом она вращается.' }));
+  const list = g.meshes.filter(m => m.userData.used), b = list.reduce((a, m) => a.union(m.geometry.boundingBox), list[0].geometry.boundingBox.clone()), s = ['x', 'y', 'z'].map(k => b.max[k] - b.min[k]).sort((p, q) => q - p);
+  const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${list.length > 1 ? 'Габарит всех вместе' : 'Габарит'} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} мм.`);
+  const buttons = [act(g.hidden ? 'Показать' : 'Спрятать', () => hide(g.id))]; if (g.dragTo.length() > 1) buttons.unshift(act('Вернуть на место', () => { g.dragTo.set(0, 0, 0); stage.invalidate(); shop(); }));
+  $('picked').replaceChildren(text, ...buttons);
+}
+function mode(m) {
+  if (document.body.dataset.mode === m) return; const on = m === 'shop'; document.body.dataset.mode = stage.mode = m;
+  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $('shop').hidden = !on; $('config').hidden = on; stage.select(null); measure();
+  if (on) { stage.go('apart', 1500); stage.setExplode(1, 1900); } else { stage.home(); stage.setExplode(0, 1300); open(step); stage.go('hero', 1300); }
+}
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => stage?.ready && mode(b.dataset.go));
+$('toggle').onclick = () => stage.setExplode(stage.explode > .5 ? 0 : 1, 1700);
+$('explode').oninput = e => { stage.setExplode(+e.target.value); shop(); };
+$('reset').onclick = () => { stage.home(); stage.select(null); stage.setExplode(0, 1500); shop(); };
+
+// ---------- спецификация и снимок ----------
+function lines() {
+  const r = STEPS.map(s => [s.spec, nameOf(s)]), d = info.om;
+  if (d) r.push(['Мензура', mm(d.scale) + ' мм'], ['Лады', `${d.frets}, до корпуса ${d.join}`], ['Ширина грифа у порожка', mm(d.nut) + ' мм'], ['Корпус', `${mm(d.body[0])} × ${mm(d.body[1])} мм`], ['Глубина корпуса', `${mm(d.depth[0])}–${mm(d.depth[1])} мм`]);
+  return r;
+}
+function spec() { $('specrows').replaceChildren(...lines().map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b })))); $('copy').textContent = 'Скопировать'; $('spec').showModal(); $('spec').scrollTop = 0; }
+$('openspec').onclick = spec; $('closespec').onclick = () => $('spec').close(); $('spec').onclick = e => e.target === $('spec') && $('spec').close();
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText('Vasily Sugrobov\n' + lines().map(l => l.join(': ')).join('\n')); $('copy').textContent = 'Скопировано'; } catch { $('copy').textContent = 'Не удалось скопировать'; } };
+// ---------- проект в PDF ----------
+let making = false;
+async function project() {
+  if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')], was = buttons.map(b => b.textContent); clearTimeout(trying); if (tried) { tried = false; await stage.apply(config); }
+  for (const b of buttons) { b.disabled = true; b.textContent = 'Собираю PDF…'; }
+  try {
+    const blob = await makeProject({ config: { ...config }, d: { ...info.om, outline: info.outlines.om }, stage }), a = el('a', { href: URL.createObjectURL(blob), download: `Гитара ${nameOf(STEPS[0])} ${new Date().toLocaleDateString('sv')}.pdf` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); if ($('spec').open) $('spec').close(); toast('Проект готов: PDF в загрузках');
+  } catch (e) { console.error(e); toast('Не получилось собрать PDF. Проверьте соединение и попробуйте ещё раз.', 5000); }
+  buttons.forEach((b, i) => { b.disabled = false; b.textContent = was[i]; }); making = false;
+}
+$('project').onclick = $('project2').onclick = project;
+$('shot').onclick = async () => {
+  if (!stage?.ready) return;
+  const b = await stage.snapshot(backdrop);
+  const a = el('a', { href: URL.createObjectURL(b), download: `sugrobov-${config.shape}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+
+// ---------- раскладка: гитара занимает место между шапкой и панелью. Пересчёт только при смене окна или раздела, чтобы выбор её не двигал ----------
+new ResizeObserver(([e]) => document.documentElement.style.setProperty('--pt', e.target.offsetHeight + 'px')).observe($('panel'));
+function measure() {
+  if (!stage) return; const W = innerWidth, H = innerHeight, p = $('panel').getBoundingClientRect(), x = p.right + 30;
+  stage.resize(W <= 820 ? { x: 14, y: 116, w: W - 28, h: p.top - 116 - 74 } : { x, y: 84, w: W - x - 150, h: H - 84 - 88 });
+}
+
+async function start() {
+  open(0); labels();
+  try { stage = new Stage($('stage')); } catch { return status('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.'); }
+  window.stage = stage; voice(config.top, config.body); stage.config = config; stage.view = 'hero';
+  fetch('assets/model/shapes.json').then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
+  try { await stage.load(config.shape); } catch (e) { console.error(e); return status('Модель не загрузилась. Проверьте соединение и обновите страницу.'); }
+  await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
+  stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
+  stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
+  stage.addEventListener('hover', e => { const g = stage.groups.get(e.detail); $('stage').classList.toggle('hot', !!g && (stage.mode === 'shop' || STEPS.some(s => s.id === g.mat))); if (stage.mode === 'shop') shop(); });
+  stage.addEventListener('tap', e => { if (stage.mode === 'shop') return stage.select(e.detail); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
+  stage.addEventListener('string', e => { const { n, x } = e.detail, f = Math.ceil(-12 * Math.log2(1 - x / SCALE)); strike(n, f > 20 ? 0 : f); });
+  stage.addEventListener('twice', e => { if (stage.mode !== 'shop') return; stage.groups.get(e.detail).dragTo.set(0, 0, 0); stage.invalidate(); shop(); });
+  addEventListener('resize', measure);
+  status(''); stage.explode = .5; stage.setExplode(0, 1900);
+  // образцы рисуем после первого кадра, чтобы не задерживать гитару
+  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); }, 60);
+}
+addEventListener('hashchange', () => { const c = read(), sh = c.shape !== config.shape; config = c; voice(c.top, c.body); if (!stage?.ready) return; (sh ? stage.load(c.shape) : Promise.resolve()).then(() => { stage.apply(c); open(step); labels(); }); });
+start();

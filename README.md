@@ -1,2 +1,5 @@
-# guitars
-Конфигуратор акустической гитары
+# Конфигуратор акустической гитары
+
+[Открыть сайт](https://vasilysugrobov.github.io/guitars/)
+
+Источники и лицензии снимков: [assets/textures/ИСТОЧНИКИ.md](assets/textures/ИСТОЧНИКИ.md). three.js: MIT. Шрифт Onest: OFL.

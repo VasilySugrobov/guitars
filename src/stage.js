@@ -1,0 +1,334 @@
+// Сцена: гитара, свет, вращение, разборка.
+// Единицы — миллиметры модели: x вдоль струн от порожка к хвосту, y к дискантам, z от деки к зрителю.
+import * as THREE from 'three';
+import { loadParts, purfStrip } from './model.js';
+import { createLook, shared } from './materials.js';
+import { LOOKS, FIXED, GROUPS, lookOf, baseName, offsetOf, shellOf, cutOf } from './catalog.js';
+
+const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const inOut = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+const smooth = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Поворот, при котором направления модели right и up смотрят на экране вправо и вверх; затем доворот по осям экрана, градусы */
+function pose(right, up, rx = 0, ry = 0, rz = 0) {
+  const r = V(...right), u = V(...up), m = new THREE.Matrix4().makeBasis(r, u, r.clone().cross(u)).transpose();
+  const q = new THREE.Quaternion().setFromRotationMatrix(m), t = (a, d) => q.premultiply(new THREE.Quaternion().setFromAxisAngle(a, d * D2R));
+  t(Z, rz); t(Y, ry); t(X, rx); return q;
+}
+// span — сколько миллиметров помещается в кадр по ширине и высоте; без него видна вся гитара
+// UP — гитара стоит вертикально, головой вверх
+const UP = [[0, 1, 0], [-1, 0, 0]], FRONT = [[-1, 0, 0], [0, -1, 0]], BACK = [[-1, 0, 0], [0, 1, 0]], SIDE = [[-1, 0, 0], [0, 0, 1]], MID = [345, 0, -50];
+export const VIEWS = {
+  hero: { q: pose(...FRONT, -17, -21, 28), at: MID },
+  front: { q: pose(...FRONT), at: MID },
+  back: { q: pose(...BACK, 15, -24, 23), at: MID },
+  side: { q: pose(...SIDE, 8, 0, 0), at: MID },
+  head: { q: pose(...UP, 0, -9), at: [-72, 0, -8], span: [170, 236] },
+  board: { q: pose(...UP, 0, -9), at: [228, 0, 0], span: [170, 500] },
+  body: { q: pose(...UP, 0, -9), at: [600, 0, -30], span: [440, 540] },
+  hole: { q: pose(...UP, 0, -9), at: [508, 0, 0], span: [380, 300] },
+  apart: { q: pose(...SIDE, 24, 26, 6), at: [300, 0, 0] },
+};
+
+/** Студия, которая отражается в лаке: тёплый свет справа, холодная полоса слева, мягкое окно сверху */
+export function studio(renderer) {
+  const s = new THREE.Scene(); s.background = new THREE.Color(.045, .048, .06);
+  const panel = (c, k, w, h, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };
+  panel('#fff4e6', 9, 7, 3, [1.5, 8, 3]);
+  panel('#ffd3a0', 7, 2.4, 7, [9, 2, 1.5]);
+  panel('#5b8dff', 4.5, 1.3, 8, [-9, .5, -1.5]);
+  panel('#e8eeff', .3, 7, 5, [-7.5, 8, 7]);
+  panel('#fff0dc', .42, 14, 9, [2, -2, 12]);
+  panel('#5a4a44', 1.9, 12, 12, [0, -9, 0]);
+  const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, .05).texture; g.dispose(); return t;
+}
+
+// ракурсы без наклона: для чертежа и листа с внутренностями
+const POSES = { rear: pose([0, -1, 0], [-1, 0, 0], 11, 15), flat: pose(...FRONT), edge: pose(...SIDE), up: pose(...UP) };
+
+export class Stage extends EventTarget {
+  constructor(canvas) {
+    super();
+    this.canvas = canvas; this.mode = 'config'; this.free = { x: 0, y: 0, w: 1, h: 1 };
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0, 0);
+    this.dpr = clamp(devicePixelRatio || 1, 1.5, 2); this.motion = this.dpr; this.slow = 0;
+    this.scene = new THREE.Scene(); this.scene.environment = studio(r); this.scene.environmentIntensity = .62;
+    this.camera = new THREE.PerspectiveCamera(24, 1, 50, 12000);
+    this.root = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.rig); this.scene.add(this.root);
+    const key = this.key = new THREE.SpotLight('#fff1df', 3.9, 0, .5, 1, 0); key.position.set(430, 640, 1000); key.target.position.set(40, 60, 0); this.scene.add(key.target); key.castShadow = true;
+    key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0004; key.shadow.normalBias = .6; key.shadow.radius = 3; key.shadow.intensity = .85; this.scene.add(key);
+    const rim = this.rim = new THREE.DirectionalLight('#4a80ff', 1.0); rim.position.set(-1500, 150, -350); this.scene.add(rim);
+    const warm = new THREE.DirectionalLight('#ffb070', .9); warm.position.set(1500, 100, 200); this.scene.add(warm);
+    this.scene.add(new THREE.HemisphereLight('#c9d6ff', '#7a675c', .32));
+    this.q = VIEWS.hero.q.clone(); this.pivot = V(...MID); this.zoom = this.zoomTo = 1; this.pan = new THREE.Vector2(); this.roll = new THREE.Vector2(); this.explode = 0; this.spin = new THREE.Vector3(); this.ghost = 0;
+    this.looks = {}; this.meshes = []; this.groups = new Map(); this.sets = {}; this.tweens = new Map(); this.view = 'hero'; this.ray = new THREE.Raycaster();
+    this.#input(); this.resize();
+  }
+
+  // ---------- модель ----------
+  async load(variant) {
+    const load = k => this.sets[k] ??= loadParts(`assets/model/${k}.bin`).then(p => this.#add(k, p)).catch(e => { delete this.sets[k]; throw e; });
+    await Promise.all([load('common'), load(variant)]);
+    await Promise.all(this.fresh || []); this.fresh = null;      // снимки дерева приходят вместе с деталями
+    this.variant = variant; this.#measureSides(variant);
+    for (const m of this.meshes) m.userData.used = m.userData.set === 'common' || m.userData.set === variant;
+    this.#visible(); this.invalidate();
+  }
+  /** Настоящая длина обечайки от хвоста: без неё рисунок на талии и боках растягивался бы */
+  #measureSides(variant) {
+    const m = this.meshes.find(m => m.name === 'Sides' && m.userData.set === variant); if (!m) return;
+    const p = m.geometry.attributes.position, n = m.geometry.attributes.normal, P = [];
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i) - 600, y = p.getY(i); if (Math.abs(n.getZ(i)) < .5 && n.getX(i) * x + n.getY(i) * y > 0) P.push([Math.atan2(y, x), x, y]); }
+    // у края обечайки есть уступ под кант: в каждом секторе берём самую дальнюю точку, то есть саму поверхность
+    const S = []; for (const v of P) { const i = Math.floor(v[0] / .02), r = v[1] * v[1] + v[2] * v[2]; if (!S[i + 400] || S[i + 400][3] < r) S[i + 400] = [...v, r]; }
+    const Q = S.filter(Boolean).map(v => [v[0], v[1], v[2], 0]);
+    for (let i = 1; i < Q.length; i++) Q[i][3] = Q[i - 1][3] + Math.hypot(Q[i][1] - Q[i - 1][1], Q[i][2] - Q[i - 1][2]);
+    const at = a => { let i = Q.findIndex(v => v[0] >= a); if (i < 0) i = Q.length - 1; if (!i) i = 1; const u = Q[i - 1], v = Q[i]; return u[3] + (v[3] - u[3]) * (a - u[0]) / (v[0] - u[0]); }, zero = at(0);
+    for (let i = 0; i <= 64; i++) shared.uArc.value[i] = Math.abs(at((i / 64 - .5) * 2 * Math.PI) - zero);
+  }
+  #look(slot, axis, inside = 'none', shell = 0) {
+    const k = [slot, axis, inside, shell].join();
+    if (!this.looks[k]) {
+      const l = this.looks[k] = createLook(axis, inside, { shell, from: cutOf(slot, axis), satin: ['board', 'bridge', 'bone'].includes(slot), coat: slot === 'veneer' ? .3 : 1, lacquer: slot !== 'guard' && slot !== '@ebony' }); l.slot = slot;
+      const d = slot[0] === '@' ? LOOKS[slot.slice(1)] : FIXED[slot] || LOOKS[this.config?.[slot]];
+      if (d) (this.fresh ??= []).push(l.set(d));
+    }
+    return this.looks[k];
+  }
+  #add(set, parts) {
+    for (const g of GROUPS) if (!this.groups.has(g.id)) this.groups.set(g.id, { ...g, meshes: [], drag: V(0, 0, 0), dragTo: V(0, 0, 0), hidden: false });
+    // ёлочка и перламутр шире чёрно-белых полос из модели, поэтому для них своя лента по тому же контуру
+    const strip = purfStrip(parts); if (strip) parts.set('PurfTopStrip', strip);
+    const reach = Math.max(...GROUPS.map(g => Math.hypot(...g.to)));
+    for (const [name, geo] of parts) {
+      const [, slot, axis, inside] = lookOf(name), def = GROUPS.find(g => g.re.test(baseName(name)));
+      const g = this.groups.get(def ? def.id : 'blocks'), shell = shellOf(name), look = this.#look(slot, axis, inside, shell), m = new THREE.Mesh(geo, look.base), to = V(...offsetOf(name, g));
+      m.castShadow = m.receiveShadow = true; m.name = name;
+      // дальние слои трогаются первыми, поэтому детали не проходят друг сквозь друга
+      m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);
+    }
+  }
+  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none') && !(d.group.id === 'purftop' && (m.name === 'PurfTopStrip') === (this.config?.purf === 'lines')); } }
+
+  apply(config, ms = 0) {
+    const old = this.config || {}; this.config = { ...config };
+    const jobs = Object.values(this.looks).filter(l => config[l.slot] && old[l.slot] !== config[l.slot]).map(l => l.set(LOOKS[config[l.slot]], reduced.matches ? 0 : ms, () => this.invalidate()));
+    const f0 = shared.uMatte.value, f1 = LOOKS[config.finish].finish; if (this.finish !== f1) this.finish = f1, this.tween('finish', ms, t => { shared.uMatte.value = f0 + (f1 - f0) * t; });
+    this.#visible(); this.invalidate(); return Promise.all(jobs);
+  }
+
+  // ---------- движение ----------
+  tween(key, ms, fn, ease = inOut) {
+    if (reduced.matches) ms = 0;
+    return new Promise(done => { this.tweens.get(key)?.done(); this.tweens.set(key, { t0: null, ms, fn, ease, done }); this.invalidate(); });
+  }
+  /** Ракурс с поправкой на экран: в вертикальном кадре гитара стоит круче и занимает его целиком */
+  at(name) {
+    const v = VIEWS[name], tall = clamp((this.free.h / this.free.w - .8) / .3, 0, 1); if (!['hero', 'back'].includes(name) || !tall) return v;
+    return { ...v, q: new THREE.Quaternion().setFromAxisAngle(Z, 26 * tall * D2R).multiply(v.q) };
+  }
+  go(name, ms = 1100) {
+    const v = this.at(name); this.view = name; this.turned = false; this.spin.set(0, 0, 0); this.roll.set(0, 0);
+    const q0 = this.q.clone(), p0 = this.pivot.clone(), z0 = this.zoom, n0 = this.pan.clone(), p1 = V(...v.at), dist0 = this.dist, to = this.fit(v, name === 'apart' ? 1 : 0);
+    this.dispatchEvent(new Event('view'));
+    return this.tween('view', ms, t => {
+      this.q.slerpQuaternions(q0, v.q, t); this.pivot.lerpVectors(p0, p1, t); this.pan.lerpVectors(n0, to.pan, t);
+      this.zoom = this.zoomTo = z0 ** (1 - t); this.dist = dist0 * (to.dist / dist0) ** t;
+    });
+  }
+  setExplode(v, ms = 0) {
+    const a = this.explode; if (!ms) { this.tweens.delete('explode'); this.explode = v; this.invalidate(); return Promise.resolve(); }
+    return this.tween('explode', ms, t => { this.explode = a + (v - a) * t; this.dispatchEvent(new Event('explode')); }, t => t);
+  }
+  #glass(on) { for (const l of Object.values(this.looks)) if (l.shell && l.base.transparent !== on) for (const m of [l.base, l.hot]) { m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } }
+  /** Прозрачность, 0…1: видно пружины, клоцы, контробечайки, анкер и болты */
+  setGhost(v, ms = 0) {
+    const a = this.ghost, glass = on => this.#glass(on);
+    if (v > 0) glass(true);
+    return this.tween('ghost', ms, t => { this.ghost = a + (v - a) * t; }).then(() => { if (!this.ghost) { glass(false); this.invalidate(); } });
+  }
+  home() { for (const g of this.groups.values()) { g.dragTo.set(0, 0, 0); g.hidden = false; } this.#visible(); this.invalidate(); }
+  setHidden(id, hidden) { this.groups.get(id).hidden = hidden; this.#visible(); this.invalidate(); }
+  get touched() { return [...this.groups.values()].some(g => g.hidden || g.dragTo.lengthSq() > 1); }
+
+  /** Расстояние камеры, при котором гитара в ракурсе v занимает свободное место экрана; ex — насколько разобрана */
+  fit(v, ex = 0) {
+    const c = V(), at = V(...v.at), H = this.frame?.h || this.canvas.clientHeight || 1, k = Math.tan(this.camera.fov * D2R / 2) * 2 / H;
+    if (v.span) return { dist: Math.max(v.span[0] / (this.free.w * k), v.span[1] / (this.free.h * k)), pan: new THREE.Vector2() };
+    // подбираем расстояние и сдвиг так, чтобы края гитары легли на края свободного места
+    let d = 3000 * 24 / this.camera.fov; const pan = new THREE.Vector2(), P = [];
+    for (const m of this.meshes) {
+      if (!m.userData.used) continue; const b = m.geometry.boundingBox;
+      for (let i = 0; i < 8; i++) {
+        c.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).addScaledVector(m.userData.to, ex).sub(at).applyQuaternion(v.q);
+        P.push(c.clone());
+      }
+    }
+    for (let i = 0; i < 12 && P.length; i++) {
+      let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const p of P) { const s = 1 / (d - p.z), x = (p.x + pan.x) * s, y = (p.y + pan.y) * s; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      pan.x -= (x0 + x1) / 2 * d; pan.y -= (y0 + y1) / 2 * d; d *= Math.max((x1 - x0) / (this.free.w * k), (y1 - y0) / (this.free.h * k)) * .7 + .3;
+    }
+    return { dist: d, pan };
+  }
+  resize(free) {
+    if (free) this.free = free;
+    const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
+    this.#sharp(this.dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
+    this.camera.setViewOffset(w, h, w / 2 - (this.free.x + this.free.w / 2), h / 2 - (this.free.y + this.free.h / 2), w, h);
+    if (!this.turned && !this.tweens.has('view')) this.q.copy(this.at(this.view).q);
+    const f = this.fit(this.at(this.view), this.view === 'apart' ? 1 : 0); this.dist = f.dist; if (!this.turned) this.pan.copy(f.pan); this.invalidate();
+  }
+
+  invalidate() { this.raf ??= requestAnimationFrame(t => this.#frame(t)); }
+  #frame(now) {
+    this.raf = null; const dt = Math.min(.05, (now - (this.last || now - 16)) / 1000); let busy = false;
+    for (const [k, w] of [...this.tweens]) {
+      w.t0 ??= now; const t = w.ms ? clamp((now - w.t0) / w.ms, 0, 1) : 1; w.fn(w.ease(t));
+      if (t >= 1) { if (this.tweens.get(k) === w) this.tweens.delete(k); w.done(); } else busy = true;
+    }
+    if (this.plucks) { let live = false; for (let i = 0; i < 6; i++) { const p = this.plucks[i], t = p ? (now - p) / 1000 : 9, on = t < 1.1; shared.uPluck.value[i] = on && t >= 0 ? 1.5 * Math.exp(-t * 4) * Math.sin(t * 95 + i) : 0; live ||= on; } if (live) busy = true; else this.plucks = null; }
+    if (!this.held && this.spin.lengthSq() > 1e-3) { this.#turn(this.spin.x * dt, this.spin.y * dt, 0); this.spin.multiplyScalar(Math.exp(-dt * 3.2)); busy = true; }
+    const f = 1 - Math.exp(-dt * 16);
+    if (this.roll.lengthSq() > 1e-7) { const r = reduced.matches ? 1 : f; this.#turn(this.roll.x * r, this.roll.y * r, 0); this.roll.multiplyScalar(1 - r); busy = true; }      // шаг колеса доезжает плавно
+    if (Math.abs(this.zoomTo / this.zoom - 1) > .001) { this.zoom *= (this.zoomTo / this.zoom) ** f; busy = true; } else this.zoom = this.zoomTo;
+    for (const g of this.groups.values()) if (g.drag.distanceToSquared(g.dragTo) > .01) { g.drag.lerp(g.dragTo, reduced.matches ? 1 : f); busy = true; } else g.drag.copy(g.dragTo);
+    if (busy) this.#pace(dt, true); this.draw(); if (!busy) this.#pace(dt, false);
+    this.last = busy ? now : 0; this.dispatchEvent(new Event('frame'));
+    if (busy) this.invalidate();
+  }
+  /** Если устройство не успевает, на время движения снижаем чёткость. Остановившаяся гитара всегда рисуется с полной */
+  #pace(dt, busy) {
+    if (!busy) { if (this.shown !== this.dpr) { this.#sharp(this.dpr); this.draw(); } return; }
+    if (this.last) this.slow = dt > .021 ? this.slow + 1 : Math.max(0, this.slow - .25);
+    if (this.slow > 5 && this.motion > .9) { this.motion = Math.max(.9, this.motion * .82); this.slow = 0; }
+    if (this.shown !== this.motion) this.#sharp(this.motion);
+  }
+  #sharp(v) { this.shown = v; this.renderer.setPixelRatio(v); }
+  draw() {
+    const E = this.explode;
+    for (const m of this.meshes) if (m.visible) m.position.copy(m.userData.to).multiplyScalar(smooth(E * 1.45 - m.userData.late)).add(m.userData.group.drag);
+    const off = id => { const g = this.groups.get(id); return !g ? 0 : g.hidden ? 1 : clamp((g.drag.length() + E * 260) / 130, 0, 1); };
+    const open = shared.uOpen.value = Math.max(off('top'), off('back')), G = shared.uGhost.value = this.ghost, mid = V();
+    for (const m of this.meshes) if (m.userData.inner) m.castShadow = open > 0 || G > 0;      // в закрытом корпусе их тени не видны
+      else if (m.userData.shell) { m.castShadow = G < .3; m.renderOrder = G ? mid.copy(m.userData.mid).add(m.position).applyQuaternion(this.q).z : 0; }      // прозрачные детали рисуются от дальних к ближним
+    this.root.quaternion.copy(this.q); this.rig.position.copy(this.pivot).negate(); this.root.position.set(this.pan.x, this.pan.y, 0);
+    this.camera.position.set(0, 0, this.dist / this.zoom); this.camera.near = Math.max(20, this.dist / this.zoom - 1500); this.camera.far = this.dist / this.zoom + 2500; this.camera.updateProjectionMatrix();
+    // тень покрывает только то, что видно: вблизи она остаётся чёткой
+    const near = this.dist / this.zoom / 2600 * this.camera.fov / 24, k = clamp(near, .55, 1.15) * (1 + .75 * E);
+    this.key.angle = .52 * Math.min(1.35, k * (1 + .2 * E)); this.key.position.set(430, 640, 1000).multiplyScalar(k); this.key.shadow.camera.near = 150 * k; this.key.shadow.camera.far = 3200 * k;
+    shared.uEye.value = this.camera.position.z; shared.uCool.value.set(-640 * k, -140 * k, 260 * k - this.camera.position.z, this.plain ? 0 : 1.15e5 * k * k);
+    shared.uPx.value = 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / (this.frame?.h || this.canvas.clientHeight * this.shown);
+    this.renderer.render(this.scene, this.camera);
+  }
+  /** Дрожание струны 1…6 */
+  pluck(n, delay = 0) { if (reduced.matches) return; (this.plucks ??= [])[n - 1] = performance.now() + delay * 1000; this.invalidate(); }
+  /** Точка модели -> экран. facing > 0, если поверхность с нормалью n повёрнута к зрителю */
+  project(p, n) {
+    const w = V(...p).sub(this.pivot).applyQuaternion(this.q).add(this.root.position), s = w.clone().project(this.camera), v = this.camera.position.clone().sub(w).normalize();
+    return { x: (s.x + 1) / 2 * this.canvas.clientWidth, y: (1 - s.y) / 2 * this.canvas.clientHeight, facing: V(...n).applyQuaternion(this.q).dot(v) };
+  }
+  /** Кадр w × h точек для проекта, экран при этом не меняется. view — имя ракурса или { pose, at, span }, free — место для гитары в долях кадра, lens — во сколько раз длиннее объектив: у чертежа перспективы почти нет */
+  render(view, w, h, { paint, free = [.06, .06, .88, .88], lens = 1, ghost = 0, plain = false } = {}) {
+    const v = typeof view === 'string' ? VIEWS[view] : { ...view, q: POSES[view.pose] }, cam = this.camera, R = this.renderer, keep = {}; if (v.span) free = [0, 0, 1, 1];
+    for (const k of ['q', 'pivot', 'pan', 'zoom', 'zoomTo', 'dist', 'explode', 'ghost', 'free', 'lit', 'shown']) keep[k] = this[k];
+    this.plain = plain; const fov = cam.fov, env = this.scene.environmentIntensity, drags = [...this.groups.values()].map(g => [g, g.drag, g.hidden]), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = w; c.height = h; paint(g, w, h);
+    try {
+      this.frame = { w, h }; this.free = { x: free[0] * w, y: free[1] * h, w: free[2] * w, h: free[3] * h }; cam.fov = fov / lens; cam.aspect = w / h;
+      cam.setViewOffset(w, h, w / 2 - (this.free.x + this.free.w / 2), h / 2 - (this.free.y + this.free.h / 2), w, h); R.setPixelRatio(1); R.setSize(w, h, false);
+      for (const [q] of drags) { q.drag = V(0, 0, 0); q.hidden = false; } this.#visible(); for (const m of this.meshes) m.material = m.userData.look.base;
+      this.explode = 0; this.ghost = ghost; this.#glass(ghost > 0); shared.uPluck.value.fill(0); const f = this.fit(v); Object.assign(this, { q: v.q.clone(), pivot: V(...v.at), pan: f.pan, dist: f.dist, zoom: 1, zoomTo: 1 });
+      if (plain) { this.rim.visible = false; this.scene.environmentIntensity = 1.35; }
+      this.draw(); g.drawImage(R.domElement, 0, 0);
+    } finally {
+      this.frame = null; this.plain = false; this.rim.visible = true; this.scene.environmentIntensity = env; cam.fov = fov; for (const [q, drag, hidden] of drags) Object.assign(q, { drag, hidden }); Object.assign(this, keep); this.#visible(); this.#glass(this.ghost > 0);
+      this.lit = null; this.glow(...(keep.lit || '').split(',')); const W = this.canvas.clientWidth || 1, H = this.canvas.clientHeight || 1; this.#sharp(keep.shown); R.setSize(W, H, false); cam.aspect = W / H;
+      cam.setViewOffset(W, H, W / 2 - (this.free.x + this.free.w / 2), H / 2 - (this.free.y + this.free.h / 2), W, H); this.draw();
+    }
+    return c;
+  }
+  snapshot(paint) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), G = this.renderer.domElement; this.#sharp(this.dpr); this.draw(); c.width = G.width; c.height = G.height; paint(g, c.width, c.height); g.drawImage(G, 0, 0);
+    return new Promise(r => c.toBlob(r, 'image/png'));
+  }
+
+  // ---------- мышь, пальцы, клавиши ----------
+  pick(e) {
+    const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
+    this.ray.setFromCamera(p, this.camera); const hits = this.ray.intersectObjects(this.meshes.filter(m => m.visible), false);
+    const hit = (this.ghost > .3 && this.mode === 'shop' && hits.find(h => !h.object.userData.shell)) || hits[0];      // в мастерской сквозь прозрачный корпус можно взять то, что внутри
+    if (!hit) return; const o = hit.object, r3 = this.rig.worldToLocal(hit.point.clone()), half = 18.3 + 9.3 * r3.x / 645, n = clamp(Math.round(3.5 - 2.5 * r3.y / half), 1, 6), near = Math.abs(r3.y - (3.5 - n) / 2.5 * half);
+    const string = r3.x > 0 && r3.x < 640 && r3.z > -14 && this.explode < .02 && (o.userData.group.id === 'strings' || near < 2.2) ? { n, x: r3.x } : null;
+    return { group: o.userData.group, point: hit.point, string };
+  }
+  glow(...ids) { const s = ids.filter(Boolean).join(); if (s === this.lit) return; this.lit = s; for (const m of this.meshes) { const l = m.userData.look; m.material = ids.includes(m.userData.group.id) ? l.hot : l.base; } this.invalidate(); }
+  hover(id) { if (id !== this.over) { this.over = id; this.glow(id, this.selected); this.dispatchEvent(new CustomEvent('hover', { detail: id })); } }
+  select(id) { this.selected = id; this.glow(id, this.over); this.dispatchEvent(new CustomEvent('select', { detail: id })); }
+
+  #turn(ax, ay, az) { const t = (a, v) => v && this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(a, v)); t(Y, ax); t(X, ay); t(Z, az); this.q.normalize(); }
+  #stop() { this.tweens.get('view')?.done(); this.tweens.delete('view'); this.turned = true; this.dispatchEvent(new Event('touch')); }
+  #unit() { return 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / this.canvas.clientHeight; }      // мм в пикселе
+  #zoomBy(k) { this.zoomTo = clamp(this.zoomTo * k, .45, 14); this.#stop(); this.invalidate(); }
+  #input() {
+    const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null;
+    c.addEventListener('contextmenu', e => e.preventDefault());
+    c.addEventListener('pointerdown', e => {
+      c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.held = true; this.spin.set(0, 0, 0); prev = null;
+      if (P.size > 1) { moved = 99; grab = null; return; }
+      moved = 0; pan = e.pointerType === 'mouse' && e.button === 0 && !e.shiftKey; const hit = e.button === 0 && !e.shiftKey && this.pick(e);
+      grab = this.mode === 'shop' && hit ? { g: hit.group, from: hit.group.dragTo.clone(), p: hit.point.clone(), x: e.clientX, y: e.clientY } : null;
+    });
+    c.addEventListener('pointermove', e => {
+      const p = P.get(e.pointerId);
+      if (!p) { if (e.pointerType === 'mouse' && !this.wait) { this.wait = true; requestAnimationFrame(() => { this.wait = false; if (!P.size && !this.tweens.size) this.hover(this.pick(e)?.group.id); }); } return; }
+      const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
+      if (P.size === 2) {
+        const [a, b] = [...P.values()], n = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) };
+        if (prev) { this.#stop(); this.zoomTo = this.zoom = clamp(this.zoom * n.d / prev.d, .45, 14); const u = this.#unit(); this.pan.x += (n.x - prev.x) * u; this.pan.y -= (n.y - prev.y) * u; let t = prev.a - n.a; if (Math.abs(t) > 3) t = 0; this.#turn(0, 0, t); }
+        prev = n; this.invalidate(); return;
+      }
+      if (moved < 5) return;
+      if (grab) {
+        const u = this.#unit() * (this.camera.position.z - grab.p.z) / this.camera.position.z, d = V((e.clientX - grab.x) * u, -(e.clientY - grab.y) * u, 0).applyQuaternion(this.q.clone().invert());
+        if (!grab.on) { grab.on = true; this.select(grab.g.id); c.classList.add('grabbing'); }
+        grab.g.dragTo.copy(grab.from).add(d); this.dispatchEvent(new Event('moved'));
+      } else {
+        this.#stop(); c.classList.add('grabbing');
+        if (pan) { const u = this.#unit(); this.pan.x += dx * u; this.pan.y -= dy * u; }
+        else { const k = .0062 / Math.sqrt(Math.max(1, this.zoom)); this.#turn(dx * k, dy * k, 0); const s = Math.max(8, e.timeStamp - (p.t || 0)) / 1000; if (s < .1) this.spin.lerp(V(dx * k / s, dy * k / s, 0), .35); }
+        p.t = e.timeStamp;
+      }
+      this.invalidate();
+    });
+    const up = e => {
+      const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); prev = null; c.classList.remove('grabbing');
+      if (P.size) return; this.held = false;
+      if (e.timeStamp - (p.t || 0) > 60 || pan || reduced.matches) this.spin.set(0, 0, 0); this.spin.clampLength(0, 7);
+      if (grab?.on) { if (grab.g.dragTo.length() < 9) grab.g.dragTo.set(0, 0, 0); this.dispatchEvent(new Event('moved')); }      // почти на месте — встаёт на место
+      else if (moved < 5 && e.type === 'pointerup') {
+        const at = this.pick(e), id = at?.group.id || null, twice = id && id === tapId && e.timeStamp - tapT < 350; tapId = id; tapT = e.timeStamp;
+        if (at?.string && this.mode === 'config') this.dispatchEvent(new CustomEvent('string', { detail: at.string })); else
+        this.dispatchEvent(new CustomEvent(twice ? 'twice' : 'tap', { detail: id }));
+      }
+      grab = null; this.invalidate();
+    };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); c.addEventListener('pointerleave', () => P.size || this.hover(undefined));
+    // Прокрутка приближает, левая кнопка двигает, нажатое колесо и правая кнопка вращают. На трекпаде вращает прокрутка с Cmd
+    c.addEventListener('wheel', e => {
+      e.preventDefault(); const d = v => clamp(v * (e.deltaMode ? 16 : 1), -120, 120);
+      if (!e.metaKey) return this.#zoomBy(Math.exp(-d(e.deltaY) * (e.ctrlKey ? .012 : .0022)));
+      const k = .0036 / Math.sqrt(Math.max(1, this.zoom)); this.#stop(); this.spin.set(0, 0, 0); this.roll.x -= d(e.deltaX) * k; this.roll.y -= d(e.deltaY) * k; this.invalidate();
+    }, { passive: false });
+    c.addEventListener('mousedown', e => e.button === 1 && e.preventDefault());      // иначе Windows включает автопрокрутку
+    let gs = 1;      // щипок на трекпаде в Safari
+    c.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; });
+    c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; this.#zoomBy(e.scale / gs); gs = e.scale; });
+    c.addEventListener('keydown', e => {
+      const a = .14, m = { ArrowLeft: [-a, 0], ArrowRight: [a, 0], ArrowUp: [0, -a], ArrowDown: [0, a] }[e.key];
+      if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if (e.key === '+' || e.key === '=') this.#zoomBy(1.2); else if (e.key === '-') this.#zoomBy(1 / 1.2); else return; e.preventDefault();
+    });
+  }
+}

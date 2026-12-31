@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vasily Sugrobov</title>
+<meta name="description" content="Конфигуратор акустической гитары: выберите дерево и отделку, покрутите инструмент и разберите его на детали.">
+<meta name="theme-color" content="#050608">
+<link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+<link rel="preload" href="assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Vasily Sugrobov, акустические гитары">
+<meta property="og:description" content="Соберите свою гитару: дерево, отделка, проект в PDF.">
+<meta property="og:url" content="https://vasilysugrobov.github.io/guitars/">
+<meta property="og:image" content="https://vasilysugrobov.github.io/guitars/assets/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body data-mode="config">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 26 27.2"><path d="M12.240 0.634C10.352 1.365 8.999 2.373 8.448 3.459C8.094 4.157 8.146 4.772 8.615 5.429C8.985 5.946 9.307 6.589 9.307 6.806C9.306 7.083 9.012 7.624 8.721 7.887C8.235 8.324 7.707 8.594 6.256 9.146C4.737 9.724 3.964 10.252 3.615 10.951C3.158 11.869 3.589 12.735 4.989 13.717C5.795 14.283 6.042 14.646 6.042 15.270C6.042 15.678 5.890 15.996 5.506 16.392C5.235 16.672 4.825 16.954 3.155 18.005C1.253 19.203 0.432 20.424 0.526 21.914C0.585 22.851 0.962 23.639 1.713 24.395C3.144 25.834 5.351 26.683 7.908 26.778C9.169 26.824 10.069 26.742 11.073 26.490C14.016 25.751 16.118 24.155 17.338 21.735C17.891 20.637 18.268 19.584 17.792 20.468C17.235 21.500 15.992 22.947 14.990 23.729C12.083 25.998 8.215 26.562 5.340 25.135C4.339 24.638 3.447 23.850 3.005 23.072C2.685 22.509 2.562 21.978 2.591 21.282C2.657 19.680 3.671 18.398 5.875 17.130C7.108 16.421 7.561 16.051 7.782 15.570C8.108 14.863 7.866 14.360 6.769 13.463C6.072 12.893 5.697 12.414 5.573 11.941C5.400 11.275 5.854 10.428 6.699 9.840C6.919 9.687 7.619 9.302 8.254 8.985C8.958 8.634 9.535 8.297 9.735 8.121L10.062 7.833L10.344 8.369C10.740 9.120 11.583 10.923 11.873 11.638C13.300 15.155 13.927 17.976 13.815 20.377C13.776 21.216 13.575 22.530 13.437 22.856C13.401 22.941 13.389 23.040 13.412 23.077C13.450 23.139 14.309 21.792 15.117 20.402C17.237 16.755 19.961 12.183 20.456 11.438C21.299 10.172 21.968 9.631 23.235 9.194C23.695 9.035 24.681 8.873 25.185 8.872C25.395 8.872 25.568 8.842 25.568 8.805C25.568 8.762 24.089 8.739 21.265 8.739C18.414 8.739 16.977 8.761 17.005 8.805C17.027 8.842 17.165 8.872 17.311 8.872C17.746 8.872 18.584 9.070 18.883 9.244C19.204 9.431 19.400 9.680 19.467 9.987C19.553 10.383 19.278 11.071 18.368 12.737C18.218 13.012 17.958 13.492 17.791 13.804C17.623 14.115 17.327 14.655 17.133 15.003C16.939 15.352 16.680 15.819 16.559 16.042C16.056 16.966 15.336 18.200 15.299 18.201C15.277 18.202 15.239 17.895 15.216 17.519C15.105 15.751 14.597 13.733 13.727 11.605C13.034 9.908 12.376 8.618 11.040 6.339C10.022 4.601 9.942 4.413 9.941 3.740C9.941 3.248 9.966 3.122 10.136 2.774C10.500 2.030 11.652 1.044 12.597 0.667C12.745 0.608 12.878 0.526 12.892 0.484C12.928 0.376 12.872 0.388 12.240 0.634Z"/></symbol>
+</svg>
+<header class="bar">
+  <h1><svg class="brand" role="img" aria-label="Vasily Sugrobov"><use href="#logo"/></svg></h1>
+  <nav class="modes" aria-label="Разделы">
+    <button type="button" data-go="config" aria-current="page">Конфигуратор</button>
+    <button type="button" data-go="shop">Мастерская</button>
+  </nav>
+  <div class="tools">
+    <button type="button" class="icon" id="share" aria-label="Скопировать ссылку на эту гитару" title="Скопировать ссылку на эту гитару">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.4 1.4M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.4-1.4"/></svg>
+    </button>
+    <button type="button" class="icon" id="shot" aria-label="Сохранить снимок" title="Сохранить снимок">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.4-2h5.2L16 7h2.5A1.5 1.5 0 0 1 20 8.5v8a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5z"/><circle cx="12" cy="12.3" r="3.3"/></svg>
+    </button>
+    <button type="button" class="next" id="openspec" aria-label="Спецификация">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 3.500h8l3.500 3.500v13.500h-11.500zM9.500 11h5M9.500 14h5M9.500 17h3"/></svg><span>Спецификация</span>
+    </button>
+    <button type="button" class="solid" id="project" title="Собрать PDF с рендерами и полной спецификацией">Создать проект</button>
+  </div>
+</header>
+
+<main>
+  <canvas id="stage" tabindex="0" role="application" aria-label="Трёхмерная модель гитары. Нажатое колесо мыши и стрелки вращают, левая кнопка перемещает, прокрутка, плюс и минус меняют масштаб."></canvas>
+  <svg class="leads" id="leads" aria-hidden="true"></svg>
+  <div class="callouts" id="callouts" aria-hidden="true"></div>
+  <p class="status" id="status" role="status">Загружаем модель…</p>
+
+  <div class="side">
+    <div class="views" id="views" role="group" aria-label="Ракурс"></div>
+  </div>
+
+  <div class="glass" id="glassbox">
+    <button type="button" id="ghost" aria-pressed="false" title="Показать, что внутри">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 20 8.2v7.6L12 20l-8-4.2V8.2z"/><path d="M4 8.2 12 12.4l8-4.2M12 12.4V20"/></svg>
+      Прозрачность
+    </button>
+    <input type="range" id="glass" min="0" max="1" step="0.01" value="0" aria-label="Насколько прозрачна гитара">
+  </div>
+
+  <ul class="keys" aria-label="Управление мышью">
+      <li><svg viewBox="0 0 32 34" aria-hidden="true"><path class="on" d="M16 3v11H7v-2a9 9 0 0 1 9-9z"/><rect x="7" y="3" width="18" height="28" rx="9"/><path d="M7 14h18M16 3v11"/></svg>Двигать</li>
+      <li><svg viewBox="0 0 32 34" aria-hidden="true"><rect x="7" y="3" width="18" height="28" rx="9"/><rect class="on" x="13.500" y="8" width="5" height="9" rx="2.500"/><path d="M3.500 12a14 14 0 0 0 0 10M1.500 19.500l2 2.700 2.600-2M28.500 22a14 14 0 0 0 0-10M30.500 14.500l-2-2.700-2.600 2"/></svg>Вращать</li>
+      <li><svg viewBox="0 0 32 34" aria-hidden="true"><rect x="7" y="3" width="18" height="28" rx="9"/><rect class="on" x="14" y="10.500" width="4" height="7" rx="2"/><path d="M13.200 8.300 16 5.800l2.800 2.500M13.200 19.700l2.800 2.500 2.800-2.500"/></svg>Приближать</li>
+  </ul>
+
+  <section class="panel" id="panel">
+    <div id="config">
+      <div class="tabs" role="tablist" aria-label="Что выбираем" aria-orientation="vertical" id="tabs"></div>
+      <div class="body" role="tabpanel" id="options" tabindex="-1">
+        <fieldset class="swatches" id="swatches"></fieldset>
+        <p class="note" id="note" aria-live="polite"></p>
+        <button type="button" class="next" id="next"></button>
+      </div>
+    </div>
+    <div id="shop" hidden>
+      <div class="split">
+        <button type="button" class="solid" id="toggle">Собрать</button>
+        <button type="button" class="next" id="reset">Всё на место</button>
+        <input type="range" id="explode" min="0" max="1" step="0.001" value="0" aria-label="Насколько разобрана гитара">
+      </div>
+      <ul class="parts" id="partlist" aria-label="Детали гитары"></ul>
+      <div class="picked" id="picked" aria-live="polite"></div>
+    </div>
+  </section>
+</main>
+
+<p class="toast" id="toast" role="status"></p>
+
+<dialog id="spec" aria-labelledby="spectitle">
+  <svg class="brand" aria-hidden="true"><use href="#logo"/></svg>
+  <h2 id="spectitle">Спецификация</h2>
+  <dl id="specrows"></dl>
+  <p class="credits">Снимок пау-ферро: <a href="https://commons.wikimedia.org/wiki/File:Palisander,Santos_Holz.JPG" target="_blank" rel="noopener">Philipp Zinger</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>. Снимок перламутра: <a href="https://commons.wikimedia.org/wiki/File:Abalone_shell_(13785447153).jpg" target="_blank" rel="noopener">Paxson Woelber</a>, <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>. Оба обрезаны и перекрашены.</p>
+  <div class="row"><button type="button" class="next" id="closespec" autofocus>Закрыть</button><button type="button" class="next" id="copy">Скопировать</button><button type="button" class="solid" id="project2">Создать проект</button></div>
+</dialog>
+
+<script>
+if (location.protocol === 'file:') document.getElementById('status').textContent = 'Браузер не открывает модель прямо из файла. Запустите «Открыть сайт.command» в папке Guitar Site.';
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
