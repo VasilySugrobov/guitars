@@ -1,6 +1,6 @@
 // Образцы рисует тот же шейдер, что и гитару: дощечка и деталь всегда совпадают.
 import * as THREE from 'three';
-import { createLook } from './materials.js';
+import { createLook, board } from './materials.js';
 import { studio } from './stage.js';
 
 const cache = new Map();
@@ -14,6 +14,7 @@ function lacquer(g, W, H, matte) {
 /** Дощечки 64 × 112 мм; для металла — шарик. k — во сколько раз крупнее, такие лежат под именем «порода@k» */
 export async function drawSwatches(jobs, k = 1) {
   const todo = jobs.map(([id, d]) => [k > 1 ? id + '@' + k : id, d]).filter(([id]) => !cache.has(id)); if (!todo.length) return cache;
+  for (const [, d] of todo) if (d.map) board(d.map, d.kind === 'wood').catch(() => {});      // снимки качаются все сразу, рисуются по очереди
   const W = 288 * k, H = 504 * k, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.toneMapping = THREE.NeutralToneMapping;
   const scene = new THREE.Scene(); scene.environment = studio(r); scene.environmentIntensity = .7;
   const l = new THREE.DirectionalLight('#fff6ea', 2.2); l.position.set(3, 5, 7); scene.add(l);
