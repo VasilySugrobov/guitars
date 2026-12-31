@@ -1,7 +1,7 @@
 // Сцена: гитара, свет, вращение, разборка.
 // Единицы — миллиметры модели: x вдоль струн от порожка к хвосту, y к дискантам, z от деки к зрителю.
 import * as THREE from 'three';
-import { loadParts, purfStrip } from './model.js';
+import { loadParts, purfStrip, rosetteRing } from './model.js';
 import { createLook, shared } from './materials.js';
 import { LOOKS, FIXED, GROUPS, lookOf, baseName, offsetOf, shellOf, cutOf } from './catalog.js';
 
@@ -100,8 +100,9 @@ export class Stage extends EventTarget {
   }
   #add(set, parts) {
     for (const g of GROUPS) if (!this.groups.has(g.id)) this.groups.set(g.id, { ...g, meshes: [], drag: V(0, 0, 0), dragTo: V(0, 0, 0), hidden: false });
-    // ёлочка и перламутр шире чёрно-белых полос из модели, поэтому для них своя лента по тому же контуру
+    // узор пёрфлинга и розетки рисует сайт: лента лежит на чёрной подложке из модели, среднее кольцо собрано в одну деталь
     const strip = purfStrip(parts); if (strip) parts.set('PurfTopStrip', strip);
+    const ring = rosetteRing(parts); if (ring) { ring[1].forEach(n => parts.delete(n)); parts.set('RosRing', ring[0]); }
     const reach = Math.max(...GROUPS.map(g => Math.hypot(...g.to)));
     for (const [name, geo] of parts) {
       const [, slot, axis, inside] = lookOf(name), def = GROUPS.find(g => g.re.test(baseName(name)));
@@ -111,7 +112,7 @@ export class Stage extends EventTarget {
       m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);
     }
   }
-  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none') && !(d.group.id === 'purftop' && (m.name === 'PurfTopStrip') === (this.config?.purf === 'lines')); } }
+  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none'); } }
 
   apply(config, ms = 0) {
     const old = this.config || {}; this.config = { ...config };

@@ -7,53 +7,63 @@ async function inflate(res) {
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 }
 
-/** Лента пёрфлинга шириной 3,2 мм: идёт по наружному контуру чёрной полосы модели и повторяет выпуклость деки.
- *  strip — место на ленте в мм: вдоль контура и поперёк от края. Берёт контур из модели, поэтому следует за правками в CAD */
+/** Лента пёрфлинга шириной 3,2 мм: её внутренний край — кромка деки у канавки, наружный лежит у канта. Высота продолжает выпуклость деки.
+ *  strip — место на ленте в мм: вдоль контура и поперёк от края. Контур берётся из модели, поэтому лента следует за правками в CAD */
 export function purfStrip(parts, width = 3.2) {
-  const mid = topLoop(parts.get('PurfTopW')), outer = farEdge(topLoop(parts.get('PurfTopB')), mid), inner = farEdge(topLoop(parts.get('PurfTopB2')), mid); if (!outer || !inner) return null;
-  const n = outer.length, P = [], N = [], S = [], I = [];
-  let area = 0; for (let i = 0; i < n; i++) { const a = outer[i], b = outer[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
-  const side = Math.sign(area) || 1, open = Math.hypot(outer[0][0] - outer[n - 1][0], outer[0][1] - outer[n - 1][1]) > 12, last = open ? n - 1 : n; let s = 0;      // у грифа полоса прерывается
-  const put = (x, y, z, nx, ny, nz, u, v) => { P.push(x, y, z); N.push(nx, ny, nz); S.push(u, v); };
+  const edge = parts.has('Top') && parts.has('PurfTopB') && run(topLoops(parts.get('Top')).find(l => l.some(p => p[2] > -.3)), rim(parts.get('PurfTopB'))); if (!edge) return null;
+  const { pts, open } = edge, n = pts.length, last = open ? n - 1 : n, P = [], N = [], S = [], I = []; let area = 0, s = 0;
+  for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; area += a[0] * b[1] - b[0] * a[1]; }
+  const side = Math.sign(area) || 1, out = [], put = (x, y, z, nx, ny, nz, u, v) => { P.push(x, y, z); N.push(nx, ny, nz); S.push(u, v); };      // у грифа лента прерывается
   for (let i = 0; i <= last; i++) {
-    const p = outer[i % n], a = outer[(i - 1 + n) % n], b = outer[(i + 1) % n];
-    let u1 = unit(p[0] - a[0], p[1] - a[1]), u2 = unit(b[0] - p[0], b[1] - p[1]); if (open && !i) u1 = u2; if (open && i === last) u2 = u1; const t = unit(u1[0] + u2[0], u1[1] + u2[1]), nx = -t[1] * side, ny = t[0] * side, k = 1 / Math.max(.5, nx * -u2[1] * side + ny * u2[0] * side);
-    // наклон деки у края — по внутренней кромке соседней полосы
-    let q = null, best = 1e9; for (let j = 1; j < inner.length; j++) { const a = inner[j - 1], b = inner[j], X = b[0] - a[0], Y = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * X + (p[1] - a[1]) * Y) / (X * X + Y * Y || 1))), v = a.map((c, k) => c + (b[k] - c) * t), d = (v[0] - p[0]) ** 2 + (v[1] - p[1]) ** 2; if (d < best) { best = d; q = v; } }
-    const slope = (q[2] - p[2]) / Math.max(.5, Math.sqrt(best)), x = p[0] + nx * width * k, y = p[1] + ny * width * k, z = p[2] + slope * width, h = .02, up = unit(-slope * nx, -slope * ny, 1);
-    if (i) s += Math.hypot(p[0] - a[0], p[1] - a[1]);
-    put(p[0], p[1], p[2] + h, ...up, s, 0); put(x, y, z + h, ...up, s, width);
-    put(p[0], p[1], p[2] + h, -nx, -ny, 0, s, 0); put(p[0], p[1], p[2] - 1.4, -nx, -ny, 0, s, 0); put(x, y, z + h, nx, ny, 0, s, width); put(x, y, z - 1.4, nx, ny, 0, s, width);
+    const p = pts[i % n], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    let u1 = unit(p[0] - a[0], p[1] - a[1]), u2 = unit(b[0] - p[0], b[1] - p[1]); if (open && !i) u1 = u2; if (open && i === last) u2 = u1;
+    const t = unit(u1[0] + u2[0], u1[1] + u2[1]), nx = t[1] * side, ny = -t[0] * side, k = 1 / Math.max(.5, nx * u2[1] * side - ny * u2[0] * side);      // nx, ny — наружу, к канту
+    const up = unit(p[3], p[4], p[5]), x = p[0] + nx * width * k, y = p[1] + ny * width * k, h = .02, z = p[2] - (up[0] * (x - p[0]) + up[1] * (y - p[1])) / up[2];
+    if (i) s += Math.hypot(x - out[i - 1][0], y - out[i - 1][1]); out.push([x, y, s]);
+    put(x, y, z + h, ...up, s, 0); put(p[0], p[1], p[2] + h, ...up, s, width);
+    put(x, y, z + h, nx, ny, 0, s, 0); put(x, y, z - 1.4, nx, ny, 0, s, 0); put(p[0], p[1], p[2] + h, -nx, -ny, 0, s, width); put(p[0], p[1], p[2] - 1.4, -nx, -ny, 0, s, width);
     if (i < last) { const o = i * 6, e = o + 6, f = (a, b, c, d) => side > 0 ? I.push(a, c, b, b, c, d) : I.push(a, b, c, b, d, c); f(o, o + 1, e, e + 1); f(o + 3, o + 2, e + 3, e + 2); f(o + 4, o + 5, e + 4, e + 5); }
   }
   // длина считается от стыка двух половин на хвосте: в одну сторону плюс, в другую минус
-  let tail = -1e9, from = 0; for (let i = 0; i < last; i++) { const a = outer[i], b = outer[(i + 1) % n]; if (a[1] * b[1] > 0 || a[1] === b[1]) continue; const t = a[1] / (a[1] - b[1]), x = a[0] + (b[0] - a[0]) * t; if (x > tail) { tail = x; from = S[i * 12] + (S[(i + 1) * 12] - S[i * 12]) * t; } }
+  let tail = -1e9, from = 0; for (let i = 0; i < last; i++) { const a = out[i], b = out[i + 1]; if (a[1] * b[1] > 0 || a[1] === b[1]) continue; const t = a[1] / (a[1] - b[1]), x = a[0] + (b[0] - a[0]) * t; if (x > tail) { tail = x; from = a[2] + (b[2] - a[2]) * t; } }
   for (let i = 0; i < S.length; i += 2) S[i] -= from;
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('strip', new THREE.Float32BufferAttribute(S, 2)); g.setIndex(I);
   g.computeBoundingBox(); g.computeBoundingSphere(); return g;
 }
-const unit = (...v) => { const l = Math.hypot(...v) || 1; return v.map(a => a / l); };
-/** Та часть кромки, что лежит дальше от соседней полосы mid */
-function farEdge(loop, mid) {
-  if (!loop || !mid) return null; const n = loop.length;
-  const far = loop.map(p => { for (let i = 0; i < mid.length; i++) { const a = mid[i], b = mid[(i + 1) % mid.length], dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) < .3) return false; } return true; });
-  const from = far.findIndex((v, i) => v && !far[(i - 1 + n) % n]), start = Math.max(0, from), out = [];
-  for (let i = 0; i < n && far[(start + i) % n]; i++) out.push(loop[(start + i) % n]);
-  return out.length > 20 ? out : null;
+/** Среднее кольцо розетки одной деталью: узор на нём рисует шейдер, а тонкие кольца по сторонам остаются из модели. -> [сетка, имена вошедших деталей] */
+export function rosetteRing(parts, [cx, r0, r1] = ROSETTE) {
+  const names = [...parts.keys()].filter(n => { if (!/^Ros(Black|White)/.test(n)) return false; const b = parts.get(n).boundingBox, r = b.max.y; return r > r0 && r < r1; }); if (!names.length) return null;
+  const P = [], N = [], I = []; for (const n of names) { const g = parts.get(n), o = P.length / 3; for (const v of g.attributes.position.array) P.push(v); for (const v of g.attributes.normal.array) N.push(v); for (const v of g.index.array) I.push(v + o); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(I); g.computeBoundingBox(); g.computeBoundingSphere(); return [g, names];
 }
-/** Самая длинная кромка верхней грани детали, замкнутая */
-function topLoop(g) {
-  if (!g) return null; const p = g.attributes.position, m = g.attributes.normal, idx = g.index.array, ids = new Map(), V = [], E = new Map();
-  const id = i => { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 50)).join(); if (!ids.has(k)) { ids.set(k, V.length); V.push([p.getX(i), p.getY(i), p.getZ(i)]); } return ids.get(k); };
+const ROSETTE = [503.67, 56.6, 62.6];      // центр отверстия по x и границы среднего кольца, мм
+const unit = (...v) => { const l = Math.hypot(...v) || 1; return v.map(a => a / l); };
+/** Кромки верхних граней: направленные рёбра, у которых нет пары */
+function edges(g) {
+  const p = g.attributes.position, m = g.attributes.normal, idx = g.index.array, ids = new Map(), V = [], E = new Map();
+  const id = i => { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * 50)).join(); if (!ids.has(k)) { ids.set(k, V.length); V.push([p.getX(i), p.getY(i), p.getZ(i), m.getX(i), m.getY(i), m.getZ(i)]); } return ids.get(k); };
   for (let i = 0; i < idx.length; i += 3) { const t = [idx[i], idx[i + 1], idx[i + 2]]; if (t.some(a => m.getZ(a) < .7)) continue; const v = t.map(id); for (let k = 0; k < 3; k++) { const a = v[k], b = v[(k + 1) % 3]; if (a !== b) { if (E.get(b + '_' + a)) E.delete(b + '_' + a); else E.set(a + '_' + b, [a, b]); } } }
-  const next = new Map([...E.values()]), loops = [];
+  return [V, [...E.values()]];
+}
+const rim = g => { const [V, E] = edges(g); return E.map(([a, b]) => [V[a], V[b]]); };
+/** Замкнутые кромки, от длинной к короткой */
+function topLoops(g) {
+  const [V, E] = edges(g), next = new Map(E), loops = [];
   while (next.size) { const [s] = next.keys(), l = []; let v = s; while (next.has(v)) { l.push(V[v]); const w = next.get(v); next.delete(v); v = w; } let L = 0; for (let i = 1; i < l.length; i++) L += Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); if (l.length > 20) loops.push([L, l]); }
-  loops.sort((a, b) => b[0] - a[0]); return loops[0]?.[1];
+  return loops.sort((a, b) => b[0] - a[0]).map(l => l[1]);
+}
+/** Самый длинный участок кромки, который прилегает к отрезкам near */
+function run(loop, near, gap = .3) {
+  if (!loop) return null; const n = loop.length;
+  const ok = loop.map(p => near.some(([a, b]) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy) < gap; }));
+  if (ok.every(Boolean)) return { pts: loop, open: false };
+  let best = []; for (let i = 0; i < n; i++) if (ok[i] && !ok[(i - 1 + n) % n]) { const l = []; for (let k = 0; k < n && ok[(i + k) % n]; k++) l.push(loop[(i + k) % n]); if (l.length > best.length) best = l; }
+  return best.length > 20 ? { pts: best, open: true } : null;
 }
 
 /** -> Map имя детали -> BufferGeometry в мм системы модели */
 export async function loadParts(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { cache: 'no-cache' });      // сверяется с сервером: новый код не должен получить старую модель из памяти браузера
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const buf = await inflate(res), n = new DataView(buf).getUint32(0, true), bytes = new Uint8Array(buf);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))), base = 4 + n, out = new Map();

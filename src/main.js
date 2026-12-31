@@ -205,7 +205,7 @@ async function start() {
   open(0); labels();
   try { stage = new Stage($('stage')); } catch { return status('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.'); }
   window.stage = stage; voice(config.top, config.body); stage.config = config; stage.view = 'hero';
-  fetch('assets/model/shapes.json').then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
+  fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
   try { await stage.load(config.shape); } catch (e) { console.error(e); return status('Модель не загрузилась. Проверьте соединение и обновите страницу.'); }
   await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });

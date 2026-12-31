@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const AXIS = { x: 0, xb: 1, y: 2, z: 3, p: 4, ring: 5, strip: 6 }, INSIDE = { none: 0, all: 1, sides: 2, top: 3, back: 4, thin: 5 };
-const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9 };
+const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9, rosrings: 10, aba: 11 };
 
 // uOpen: 0 — корпус закрыт, внутри темно; 1 — открыт. uGhost: 0…1 — насколько прозрачна гитара; на 1 оболочка исчезает совсем. uArc: длина обечайки от хвоста, мм, через каждые 1/64 оборота
 export const shared = { uOpen: { value: 0 }, uPx: { value: .5 }, uCool: { value: new THREE.Vector4(0, 0, 0, 0) }, uGhost: { value: 0 }, uPluck: { value: new Float32Array(6) }, uEye: { value: 2600 }, uMatte: { value: 0 }, uArc: { value: Float32Array.from({ length: 65 }, (_, i) => Math.abs(i - 32) * 18) } };
@@ -62,38 +62,41 @@ vec3 cut(vec2 p){gTilt=fibre(p);return plank(p);}
 // перелив перламутра: оттенок зависит от того, под каким углом смотрят
 vec3 hue(vec3 c,float a){float s=sin(a),k=cos(a);vec3 w=vec3(.57735);return max(vec3(0.),c*k+cross(w,c)*s+w*dot(w,c)*(1.-k));}
 vec3 rnd3(int i){return vec3(pcg(uvec3(uint(i+900),17u,5u))>>8u)/16777215.;}
-// Кольцо набрано из 12 изогнутых полосок по 32 мм, каждая склеена из двух-трёх кусочков раковины с косыми стыками.
-// st — вдоль полосы и поперёк от её середины, мм
-vec3 paua(vec2 st){
-  const float P=32.07;float i=floor(st.x/P),f=st.x-i*P;vec3 h=rnd3(int(i)),h1=rnd3(int(i)+300);
-  float s1=(h.z-.5)*3.,s2=(h1.z-.5)*3.,a=(f-P*(.22+.24*h.x)-s1*st.y)/sqrt(1.+s1*s1),b=(f-P*(h1.x<.3?2.:.58+.24*h.y)-s2*st.y)/sqrt(1.+s2*s2),px=fwidth(st.x);
-  int j=int(i)*3+int(step(0.,a)+step(0.,b));vec3 k=rnd3(j+1200),m=rnd3(j+2400);
+// один кусочек раковины, p — место на нём в мм
+vec3 shard(vec2 p,int j){
+  vec3 k=rnd3(j+1200),m=rnd3(j+2400);
   float t=(k.z-.5)*2.6+.9,c=cos(t),s=sin(t);vec3 v=normalize(vViewPosition)*normalMatrix;
-  vec2 q=mat2(c,s,-s,c)*vec2(f,st.y);q+=.5*sin(q.yx*vec2(.55,.8)+k.xy*6.28);      // слои раковины изгибаются
+  vec2 q=mat2(c,s,-s,c)*p;q+=.5*sin(q.yx*vec2(.55,.8)+k.xy*6.28);      // слои раковины изгибаются
   vec3 g=pow(texture2D(uMapA,q/uSizeA+k.xy).rgb,vec3(uToneA.w))*uToneA.rgb;
   float d=dot(v,vec3(sin(k.x*6.28),cos(k.x*6.28),0.));      // каждый кусочек ловит свет со своей стороны
   g=hue(g,(m.x-.5)*1.1+d*1.9);float l=dot(g,vec3(.3,.55,.15));g=mix(vec3(l)*vec3(.94,1.,.95),g,.72+.5*m.y);
   g*=mix(vec3(1.),m.z<.5?vec3(.62,1.12,1.02):m.z<.72?vec3(.72,.95,1.25):vec3(1.12,.96,.92),.75)*(.72+.6*abs(sin(d*3.+m.x*6.28)));
+  return g;
+}
+// Кольцо набрано из 12 изогнутых полосок по 31 мм, каждая склеена из двух-трёх кусочков раковины с косыми стыками.
+// st — вдоль полосы и поперёк от её середины, мм
+vec3 paua(vec2 st){
+  const float P=31.206;float i=floor(st.x/P),f=st.x-i*P;vec3 h=rnd3(int(i)),h1=rnd3(int(i)+300);
+  float s1=(h.z-.5)*3.,s2=(h1.z-.5)*3.,a=(f-P*(.22+.24*h.x)-s1*st.y)/sqrt(1.+s1*s1),b=(f-P*(h1.x<.3?2.:.58+.24*h.y)-s2*st.y)/sqrt(1.+s2*s2),px=fwidth(st.x);
+  int j=int(i)*3+int(step(0.,a)+step(0.,b));
+  vec3 g=shard(vec2(f,st.y),j);
   float e=min(min(abs(a),abs(b))*1.4,min(f,P-f));return max(vec3(0.),g)*mix(.35,1.,smoothstep(.02,.07+px*.7,e));
 }
 // ёлочка: светлые косые брусочки двух половин сходятся к середине стрелкой. x — расстояние от середины, мм
 vec3 arrows(float s,float x,float e,vec3 K,vec3 W){
-  float u=(s+x*1.1)/2.6,d=max(fwidth(s)/2.6,1e-4),q=abs(fract(u)-.5);
+  float u=(s+x*1.1)/2.72,d=max(fwidth(s)/2.72,1e-4),q=abs(fract(u)-.5);
   return mix(K,W,mix(.46,smoothstep(.27-d*.7,.27+d*.7,q),1.-smoothstep(.45,1.1,d))*smoothstep(0.,.05+e,x));
 }
 // Полосы пёрфлинга поперёк, мм от внешнего края: чёрная, белая, рисунок, белая, чёрная
 vec3 purfling(vec2 st){
   const vec3 K=vec3(.006,.005,.0045),W=vec3(.80,.72,.56);
-  float w=uKind==6?1.5:3.2,x=abs(st.y-w*.5),e=max(fwidth(st.y),1e-4)*.7;
+  float x=abs(st.y-1.6),e=max(fwidth(st.y),1e-4)*.7;
   #define LINE(a) smoothstep(a-e,a+e,x)
-  if(uKind==6)return mix(W,K,LINE(.25));
   vec3 c;
-  if(uKind==9||uKind==3){      // кольцо розетки шириной 3,5 мм
-    x=abs(st.y);if(uKind==3)c=paua(st);else{c=mix(arrows(-st.x,x,e,K,W),K,LINE(1.));c=mix(c,W,LINE(1.32));c=mix(c,K,LINE(1.56));}
-    #ifdef MINI
-      c=mix(c,K,LINE(1.75));c=mix(c,W,LINE(2.2));c=mix(c,K,LINE(2.7));
-    #endif
-    return c;
+  if(uKind==6){c=mix(W,K,LINE(.45));c=mix(c,W,LINE(.8));return mix(c,K,LINE(1.25));}
+  if(uKind==9||uKind==3||uKind==10){      // среднее кольцо розетки шириной 5,6 мм
+    x=abs(st.y);if(uKind==10)c=mix(K,W,LINE(.25));else c=uKind==3?paua(st):arrows(-st.x,x,e,K,W);
+    c=mix(c,K,LINE(uKind==10?1.35:uKind==3?1.75:1.4));c=mix(c,W,LINE(2.05));return mix(c,K,LINE(2.5));
   }
   if(uKind==7){
     c=mix(arrows(abs(st.x),x,e,K,W),K,LINE(1.08));c=mix(c,W,LINE(1.24));return mix(c,K,LINE(1.42));
@@ -127,13 +130,14 @@ vec3 pattern(){
     vec3 v=normalize(vViewPosition)*normalMatrix;vec3 w=rnd3(int(floor(q.x/14.)*7.+floor(q.y/14.)));vec2 e=vec2(cos(w.x*3.14),sin(w.x*3.14));float n=.55*gn(vec3(dot(q.xy,e)*.22,dot(q.xy,vec2(-e.y,e.x))*2.6,1.))+.45*gn(vec3(q.xy*.2,4.));
     return uC[0]*(.80+.34*n)*(1.+.09*cos(6.2831853*(n*1.6+dot(v,vec3(.8,.5,0.))+vec3(0.,.33,.67))));
   }
+  if(uKind==11)return shard(q.xy,int(floor(q.x/9.)*5.+floor(q.y/9.+.5))+4000);      // ромбики на накладке
   if(uKind>5||uKind==3){
     #ifdef MINI
-      if(uKind==3||uKind==9){vec2 t=vec2(q.y,q.x+114.)*.17+vec2(330.,0.);return mix(purfling(t),uC[0],step(3.2,abs(t.y)));}
-      vec2 st=vec2(q.y,q.x+114.)*.115+vec2(330.,uKind==6?.75:1.6);float o=max(-st.y,st.y-(uKind==6?1.5:3.2));
+      if(uKind==3||uKind>8){vec2 t=vec2(q.y,q.x+114.)*.17+vec2(330.,0.);return mix(purfling(t),uC[0],step(2.8,abs(t.y)));}
+      vec2 st=vec2(q.y,q.x+114.)*.115+vec2(330.,1.6);float o=max(-st.y,st.y-3.2);
       return mix(purfling(st),uC[0],step(0.,o));
     #else
-      if(uKind==3||uKind==9){vec2 r=q.xy-vec2(503.67,0.);return purfling(vec2(atan(r.y,r.x)*61.25,length(r)-61.25));}
+      if(uKind==3||uKind>8){vec2 r=q.xy-vec2(503.67,0.);return purfling(vec2(atan(r.y,r.x)*59.6,length(r)-59.6));}
       return purfling(vStrip);
     #endif
   }

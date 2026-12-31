@@ -39,8 +39,8 @@ canvas:focus-visible { outline-offset: -3px; }
 #stage.hot { cursor: pointer; } #stage.grabbing { cursor: grabbing; }
 [data-mode=shop] #stage.hot { cursor: move; }
 .leads, .callouts { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.leads path { fill: none; stroke: rgb(255 255 255 / .5); transition: opacity .3s; }
-.callouts span { position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--ink); transition: opacity .3s; will-change: transform; }
+.leads path { opacity: 0; fill: none; stroke: rgb(255 255 255 / .5); transition: opacity .3s; }
+.callouts span { opacity: 0; position: absolute; left: 0; top: 0; white-space: nowrap; color: var(--ink); transition: opacity .3s; will-change: transform; }
 .status { position: fixed; inset: 50% 0 auto; margin: auto; max-width: 420px; padding: 0 20px; text-align: center; transition: opacity .4s; pointer-events: none; }
 .toast { position: fixed; z-index: 9; left: 50%; top: 84px; translate: -50% -12px; padding: 11px 18px; border-radius: var(--r); background: #fff; color: #07080b; opacity: 0; transition: opacity .25s, translate .35s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 .toast.on { opacity: 1; translate: -50% 0; }

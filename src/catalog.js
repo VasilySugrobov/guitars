@@ -31,12 +31,14 @@ export const LOOKS = {
   white: { name: 'Белый ABS', note: 'Чистый белый кант, самый заметный контур корпуса.', ...plain('#f1efe9') },
   black: { name: 'Чёрный ABS', note: 'Строгий тёмный кант, контур держит только пёрфлинг.', ...plain('#0d0b0b') },
 
-  lines: { name: 'Чёрно-белые полоски', note: 'Три тонкие полосы по краю деки: чёрная, белая, чёрная.', kind: 'lines', c: ['#d9b878', '#000', '#000', '#000'] },
+  lines: { name: 'Чёрно-белые полоски', note: 'Тонкие чёрные и белые полосы по краю деки, всего семь.', kind: 'lines', c: ['#d9b878', '#000', '#000', '#000'] },
   herring: { name: 'Ёлочка', note: 'Косые чёрные и белые брусочки, как на довоенных Martin.', kind: 'herring', c: ['#d9b878', '#000', '#000', '#000'] },
   shell: { name: 'Перламутр', note: 'Полоски раковины между чёрно-белыми линиями, в пару к розетке.', kind: 'shell', ...SHELLFISH, c: ['#d9b878', '#000', '#000', '#000'] },
 
   rosshell: { name: 'Перламутр', note: 'Кольцо из 12 изогнутых полосок раковины между чёрно-белыми линиями.', kind: 'abalone', ...SHELLFISH, c: ['#d9b878', '#000', '#000', '#000'] },
   rosherring: { name: 'Ёлочка', note: 'Светлые стрелки на чёрном кольце, по сторонам тонкие чёрно-белые линии.', kind: 'rosherring', c: ['#d9b878', '#000', '#000', '#000'] },
+
+  rosrings: { name: 'Тонкие кольца', note: 'Одни чёрно-белые линии в три группы, как на Martin OM-28.', kind: 'rosrings', c: ['#d9b878', '#000', '#000', '#000'] },
 
   tortoise: { name: 'Черепаховый', note: 'Почти чёрный, с рыжими искрами в глубине.', kind: 'tort', c: ['#0a0403', '#1d0905', '#a8420c', '#e07a24'], gloss: true },
   pickblack: { name: 'Чёрный', note: 'Глянцевый чёрный пикгард.', ...plain('#0a0909'), gloss: true },
@@ -55,6 +57,7 @@ LOOKS.matte = { ...LOOKS.rosewood, name: 'Матовый лак', note: 'Мяг�
 // Постоянные материалы, которые не выбираются
 export const FIXED = {
   black: plain('#0c0a09'), white: plain('#eee3c8'), bone: plain('#efe7d2'), pearl: { kind: 'nacre', c: ['#e6e7df', '#000', '#000', '#000'] }, shim: plain('#c2a83a'),
+  aba: { kind: 'aba', ...SHELLFISH, c: ['#000', '#000', '#000', '#000'] }, goldleaf: plain('#c9a052', { metal: .34 }), dot: plain('#efece2'),
   steel: plain('#c9ccce', { metal: .18 }), fret: plain('#c9c8c4', { metal: .2 }), bronze: plain('#b3834f', { metal: .32 }), brass: plain('#b98f42', { metal: .3 }),
 };
 
@@ -77,7 +80,7 @@ export const STEPS = [
   { id: 'veneer', tab: 'Голова', spec: 'Накладка на голове', options: ['brazilian', 'rosewood', 'walnutflame', 'mahogany', 'ebony', 'maple'] },
   { id: 'bind', gap: true, tab: 'Кант', spec: 'Кант', options: ['curly', 'bindrose', 'white', 'black'] },
   { id: 'purf', tab: 'Пёрфлинг', spec: 'Пёрфлинг', options: ['lines', 'herring', 'shell'] },
-  { id: 'ros', tab: 'Розетка', spec: 'Розетка', options: ['rosshell', 'rosherring'] },
+  { id: 'ros', tab: 'Розетка', spec: 'Розетка', options: ['rosshell', 'rosherring', 'rosrings'] },
   { id: 'guard', tab: 'Пикгард', spec: 'Пикгард', options: ['tortoise', 'pickblack', 'none'] },
   { id: 'tuners', tab: 'Колки', spec: 'Колки', options: ['chrome', 'nickel', 'gold', 'blackhw'] },
   { id: 'finish', tab: 'Покрытие', spec: 'Покрытие', options: ['gloss', 'matte'] },
@@ -96,23 +99,23 @@ export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'ma
 // Материал — раздел конфигуратора или имя из FIXED. Волокна: x вдоль грифа, xb то же с зеркальной половинкой, y поперёк, z вверх, p по периметру.
 const LOOK = [
   [/^Top$/, 'top', 'xb', 'top'], [/^Back$/, 'body', 'xb', 'back'], [/^Sides$/, 'body', 'p', 'sides'],
-  [/^EndGraft$/, 'body', 'z'], [/^HeelCap$/, 'body', 'x'], [/^HeadOverlay$/, 'veneer', 'x'], [/^Neck$/, 'neck', 'x'],
+  [/^EndGraft$/, 'bind', 'z'], [/^HeelCap$/, 'bind', 'x'], [/^HeadOverlay$/, 'veneer', 'x'], [/^Neck$/, 'neck', 'x'],
   [/^Fingerboard$/, 'board', 'x'], [/^Bridge$/, 'bridge', 'y'], [/^EndPin$/, '@ebony', 'x'],
-  [/^Bind/, 'bind', 'p'], [/^(EndLines|HeelCapLine)$/, 'bind', 'z'], [/^BackLines$/, 'bind', 'x', 'back'], [/^BackStripe$/, '@mahogany', 'x', 'back'],
+  [/^Bind/, 'bind', 'p'], [/^EndLines$/, 'black', 'z'], [/^BackStripe$/, '@maple', 'x', 'back'], [/^BackStripeB$/, 'black', 'x', 'back'],
   [/^Pickguard$/, 'guard', 'x'], [/^Tuner/, 'tuners', 'x'],
   [/^(NeckBlock|TailBlock)/, '@mahogany', 'z', 'all'], [/^Lining/, '@mahogany', 'p', 'all'], [/^BridgePlate/, '@mahogany', 'y', 'all'],
-  [/^RosAbalone$/, 'ros', 'x'], [/^RosWhite/, 'white', 'x'], [/^RosBlack/, 'black', 'x'],
+  [/^RosRing$/, 'ros', 'x'], [/^RosWhite/, 'white', 'x'], [/^RosBlack/, 'black', 'x'],
   [/^PurfTopStrip$/, 'purf', 'strip'], [/^Purf(Top|Back)W/, 'white', 'x'], [/^Purf/, 'black', 'x'],
-  [/^PinDot/, 'black', 'x'], [/^(Pin|Nut|SaddleBone)/, 'bone', 'x'], [/^(Dot|SideDot|Logo)/, 'pearl', 'x'],
+  [/^PinDot/, 'black', 'x'], [/^(Pin|Nut|SaddleBone)/, 'bone', 'x'], [/^Dot/, 'aba', 'x'], [/^SideDot/, 'dot', 'x'], [/^Logo/, 'goldleaf', 'x'],
   [/^Fret\d/, 'fret', 'x'], [/^String[12]$/, 'steel', 'x', 'thin'], [/^String/, 'bronze', 'x', 'thin'], [/^Wrap[12]T_\d$/, 'steel', 'x'], [/^Wrap/, 'bronze', 'x'],
   [/^Shim/, 'shim', 'x'], [/^Insert/, 'brass', 'x'], [/^(Bolt|Truss)/, 'steel', 'x'],
   [/^(BackBrace|UTB)/, '@sitka', 'y', 'all'], [/^SideBrace/, '@sitka', 'z', 'all'], [/./, '@sitka', 'x', 'all'],
 ];
 // Оболочка: всё, за чем спрятаны внутренности. Она становится прозрачной. Число — сколько от неё остаётся, 0…1
-const SHELL = [[/^Top$/, .12], [/^(Back|Sides)$/, .22], [/^Pickguard$/, .10], [/^Bind/, .42], [/^(Purf|BackStripe|BackLines|EndLines)/, .28], [/^EndGraft$/, .2], [/^(Neck|HeelCap)$/, .24], [/^(Fingerboard|HeadOverlay|Bridge)$/, .3]];
+const SHELL = [[/^Top$/, .12], [/^(Back|Sides)$/, .22], [/^Pickguard$/, .10], [/^Bind/, .42], [/^(Purf|BackStripe|EndLines)/, .28], [/^EndGraft$/, .2], [/^(Neck|HeelCap)$/, .24], [/^(Fingerboard|HeadOverlay|Bridge)$/, .3]];
 export const shellOf = n => SHELL.find(r => r[0].test(baseName(n)))?.[1] || 0;
 // Из какого места доски вырезана деталь, мм: у соседних деталей рисунок не должен совпадать
-const CUT = { neck: [70, 30], board: [95, 180], bridge: [40, 260], veneer: [100, 60], bind: [20, 0], '@sitka': [30, 90], '@mahogany': [20, 50], '@ebony': [60, 10] };
+const CUT = { neck: [70, 30], board: [95, 180], bridge: [40, 260], veneer: [100, 60], bind: [20, 0], '@sitka': [30, 90], '@mahogany': [20, 50], '@maple': [60, 40], '@ebony': [60, 10] };
 export const cutOf = (slot, axis) => axis === 'xb' ? [0, 0] : slot === 'body' ? (axis === 'p' ? [48, 20] : [90, 210]) : CUT[slot] || [0, 0];
 export const baseName = n => n.replace(/(\.\d+| \(\d+\))+$/, '');
 export const lookOf = n => LOOK.find(r => r[0].test(baseName(n)));
@@ -128,14 +131,14 @@ export const GROUPS = [
   { id: 'guard', name: 'Пикгард', re: /^Pickguard/, to: [0, 40, 262], mat: 'guard' },
   { id: 'plate', name: 'Накладка под бриджем', re: /^BridgePlate/, to: [0, 0, 95], mat: 'Красное дерево' },
   { id: 'bridge', name: 'Бридж', re: /^Bridge$/, to: [0, 0, 275], mat: 'bridge' },
-  { id: 'rosette', name: 'Розетка', re: /^Ros(Ab|Wh|Bl)/, to: [0, 0, 256], mat: 'ros' },
+  { id: 'rosette', name: 'Розетка', re: /^Ros(Ring|Wh|Bl)/, to: [0, 0, 256], mat: 'ros' },
   { id: 'bindtop', name: 'Кант деки', re: /^BindTop/, to: [0, 0, 252], mat: 'bind' },
   { id: 'purftop', name: 'Пёрфлинг деки', re: /^PurfTop/, to: [0, 0, 228], mat: 'purf' },
   { id: 'top', name: 'Верхняя дека', re: /^Top$/, to: [0, 0, 200], mat: 'top' },
   { id: 'topbraces', name: 'Пружины деки', re: /^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad)/, to: [0, 0, 135], mat: 'Ситхинская ель' },
   { id: 'liningtop', name: 'Верхняя контробечайка', re: /^LiningTop/, to: [0, 0, 45], mat: 'Красное дерево' },
   { id: 'endpin', name: 'Кнопка ремня', re: /^EndPin/, to: [95, 0, 0], mat: 'Чёрное дерево' },
-  { id: 'graft', name: 'Вставка на хвосте', re: /^End(Graft|Lines)/, to: [40, 0, 0], mat: 'body' },
+  { id: 'graft', name: 'Вставка на хвосте', re: /^End(Graft|Lines)/, to: [40, 0, 0], mat: 'bind' },
   { id: 'blocks', name: 'Клоцы', re: /^(NeckBlock|TailBlock)/, to: [0, 0, 0], mat: 'Красное дерево' },
   { id: 'sides', name: 'Обечайки', re: /^Side(s$|Brace)/, to: [0, 0, 0], mat: 'body' },
   { id: 'liningback', name: 'Нижняя контробечайка', re: /^LiningBack/, to: [0, 0, -45], mat: 'Красное дерево' },
@@ -144,16 +147,16 @@ export const GROUPS = [
   { id: 'purfback', name: 'Пёрфлинг дна', re: /^PurfBack/, to: [0, 0, -255], mat: 'Две полосы по 0,5 мм' },
   { id: 'back', name: 'Дно', re: /^Back/, to: [0, 0, -300], mat: 'body' },
   { id: 'frets', name: 'Лады', re: /^Fret/, to: nk(0, 0, 150), mat: 'Нейзильбер' },
-  { id: 'dots', name: 'Точки на накладке', re: /^Dot/, to: nk(0, 0, 122), mat: 'Перламутр' },
-  { id: 'sidedots', name: 'Боковые точки', re: /^SideDot/, to: nk(0, -28, 100), mat: 'Перламутр' },
+  { id: 'dots', name: 'Ромбики на накладке', re: /^Dot/, to: nk(0, 0, 122), mat: 'Раковина абалон' },
+  { id: 'sidedots', name: 'Боковые точки', re: /^SideDot/, to: nk(0, -28, 100), mat: 'Белый пластик' },
   { id: 'board', name: 'Накладка грифа', re: /^Fingerboard/, to: nk(0, 0, 100), mat: 'board' },
   { id: 'nut', name: 'Порожек', re: /^Nut/, to: nk(-12, 0, 80), mat: 'Кость' },
   { id: 'truss', name: 'Анкер', re: /^Truss/, to: nk(0, 0, 48), mat: 'Сталь' },
-  { id: 'logo', name: 'Знак SV', re: /^Logo/, to: hn(95), mat: 'Перламутр' },
+  { id: 'logo', name: 'Знак SV', re: /^Logo/, to: hn(95), mat: 'Золотистый' },
   { id: 'overlay', name: 'Накладка на голове', re: /^HeadOverlay/, to: hn(55), mat: 'veneer' },
   { id: 'tuners', name: 'Колки', re: /^Tuner/, to: hn(-70), mat: 'tuners' },
   { id: 'neck', name: 'Гриф', re: /^Neck/, to: NK, mat: 'neck' },
-  { id: 'heelcap', name: 'Накладка пятки', re: /^HeelCap/, to: nk(0, 0, -50), mat: 'body' },
+  { id: 'heelcap', name: 'Накладка пятки', re: /^HeelCap/, to: nk(0, 0, -50), mat: 'bind' },
   { id: 'inserts', name: 'Футорки', re: /^Insert/, to: nk(0, 0, -45), mat: 'Латунь' },
   { id: 'shims', name: 'Прокладки', re: /^Shim/, to: [0, 0, 26], mat: 'Задают угол грифа' },
   { id: 'bolts', name: 'Болты грифа', re: /^Bolt/, to: [60, 0, 0], mat: 'Сталь, M6' },
@@ -163,7 +166,6 @@ export function offsetOf(n, g) {
   const b = baseName(n), y = n[6] === 'T' ? 1 : -1;
   if (b.startsWith('Tuner')) return b.includes('Bushing') ? hn(120) : b.includes('Post') ? hn(165) : hn(-70, y * (b.includes('Button') ? 48 : 10));
   if (b === 'EndLines') return [30, 0, 0];
-  if (b === 'HeelCapLine') return nk(0, 0, -30);
   if (b.startsWith('InsertHeel')) return nk(60, 0, 0);
   if (b === 'ShimHeel') return [-45, 0, 0];
   if (b.startsWith('BoltTongue')) return [0, 0, -50];
