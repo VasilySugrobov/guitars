@@ -2,7 +2,7 @@
 // Единицы — миллиметры модели: x вдоль струн от порожка к хвосту, y к дискантам, z от деки к зрителю.
 import * as THREE from 'three';
 import { loadParts, purfStrip, rosetteRing } from './model.js';
-import { createLook, shared } from './materials.js';
+import { createLook, shared, sharpen } from './materials.js';
 import { Bench, plan, put, spot, share, haze, TOP } from './bench.js';
 import { Hand } from './hand.js';
 import { Build, Mark, keyOf } from './build.js';
@@ -62,7 +62,9 @@ export class Stage extends EventTarget {
     this.canvas = canvas; this.mode = 'config'; this.free = { x: 0, y: 0, w: 1, h: 1 };
     const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     r.toneMapping = THREE.NeutralToneMapping; r.toneMappingExposure = 1.0; r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setClearColor(0, 0);
-    this.dpr = clamp(devicePixelRatio || 1, 1.5, 2); this.motion = this.dpr; this.slow = 0;
+    r.debug.checkShaderErrors = false;      // проверка ждёт каждую программу по очереди и задерживает первый кадр
+    r.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z);      // от ближних к дальним: закрытое ими не раскрашивается
+    this.dpr = clamp(devicePixelRatio || 1, 1.5, 2); this.motion = this.dpr; this.times = []; this.easy = this.before = this.rest = 0;
     this.scene = new THREE.Scene(); this.scene.environment = studio(r); this.scene.environmentIntensity = .62;
     this.camera = new THREE.PerspectiveCamera(24, 1, 50, 12000);
     this.root = new THREE.Group(); this.rig = new THREE.Group(); this.root.add(this.rig); this.scene.add(this.root);
@@ -74,11 +76,13 @@ export class Stage extends EventTarget {
     this.q = VIEWS.hero.q.clone(); this.pivot = V(...MID); this.zoom = this.zoomTo = 1; this.pan = new THREE.Vector2(); this.roll = new THREE.Vector2(); this.explode = 0; this.room = 0; this.yaw = 0; this.tilt = 31; this.spin = new THREE.Vector3(); this.ghost = 0;
     this.looks = {}; this.meshes = []; this.groups = new Map(); this.sets = {}; this.tweens = new Map(); this.view = 'hero'; this.ray = new THREE.Raycaster();
     this.holding = new Hand(this); this.#input(); this.resize();
+    // три программы на всю гитару: дерево, узоры, остальное. Они собираются, пока качается модель
+    const first = new THREE.Group(); this.first = ['wood', 'tort', 'plain'].map(kind => { const l = createLook(); l.set({ kind }); first.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), l.base)); return l; }); this.#compile(first);
   }
 
   // ---------- модель ----------
   /** Загрузить набор деталей заранее, не показывая */
-  prepare(k) { return this.sets[k] ??= loadParts(`assets/model/${k}.bin`).then(p => this.#add(k, p)).catch(e => { delete this.sets[k]; throw e; }); }
+  prepare(k) { return this.sets[k] ??= loadParts(`assets/model/${k}.bin${window.VER || ''}`).then(p => this.#add(k, p)).catch(e => { delete this.sets[k]; throw e; }); }
   /** Корпус и колки. Колки идут вместе с грифом и накладкой головы: у каждой модели свои отверстия */
   async load({ shape: variant, gear }) {
     const mine = this.turn = (this.turn || 0) + 1;
@@ -87,7 +91,29 @@ export class Stage extends EventTarget {
     if (mine !== this.turn) return;      // пока грузилось, выбрали другое
     this.variant = variant; this.gear = gear; this.#measureSides(variant);
     for (const m of this.meshes) m.userData.used = ['common', variant, gear].includes(m.userData.set);
-    if (this.parts) this.was = this.parts; this.parts = null; this.#visible(); if (this.laid) this.#plan(); this.invalidate();
+    if (this.parts) this.was = this.parts; this.parts = null; this.#visible(); if (this.laid) this.#plan(); if (!this.compiled) { this.#visible(); await this.#compile(this.scene); this.compiled = true; } this.invalidate();
+  }
+  /** Собрать шейдеры заранее: видеокарта делает это сама по себе, страница в это время живая */
+  #compile(what) { return this.renderer.compileAsync(what, this.camera, this.scene).catch(() => {}); }
+  /** Дождаться, пока всё остановится */
+  calm() { return new Promise(ok => { const t0 = performance.now(), look = () => this.tweens.size || this.held || this.raf && performance.now() - t0 < 3000 ? setTimeout(look, 120) : (this.invalidate(), this.holding.dirty = true, ok()); look(); }); }
+  /** Когда гитара уже на экране: шейдеры верстака, чтобы вход в мастерскую не задумывался, и полные снимки дерева */
+  async settle() { await this.#warmGlass(); await this.prepareBench().then(() => this.#compile(this.bench.frame)).then(() => this.#warmTable()).catch(() => {}); return this.sharp(); }
+  /** Полные снимки дерева вместо уменьшенных */
+  sharp() { return sharpen(() => this.calm()); }
+  /** Видеокарта готовит смешивание прозрачных деталей при первом показе. Показываем их заранее, по одной и в том же кадре закрываем обычным: этого не видно */
+  async #warmGlass() {
+    const seen = new Set(), list = this.meshes.filter(m => { const l = m.userData.look, k = l.base.defines.FAMILY; return m.visible && l.shell && !seen.has(k) && seen.add(k); });
+    for (const m of list) {
+      await this.calm(); if (this.ghost || this.laid) return; const on = this.meshes.filter(o => o.visible), R = this.renderer, l = m.userData.look;
+      for (const o of on) o.visible = o === m; l.base.transparent = true; l.base.blending = THREE.NormalBlending; l.base.depthWrite = false; shared.uGhost.value = .01;
+      R.render(this.scene, this.camera); l.base.transparent = false; l.base.blending = THREE.NoBlending; l.base.depthWrite = true; for (const o of on) o.visible = true; this.draw();
+    }
+  }
+  /** То же для стола мастерской */
+  async #warmTable() {
+    await this.calm(); if (this.ghost || this.laid) return; const on = this.meshes.filter(o => o.visible), F = this.bench.frame;
+    for (const o of on) o.visible = false; F.visible = true; this.renderer.render(this.scene, this.camera); F.visible = false; for (const o of on) o.visible = true; this.draw();
   }
   /** Настоящая длина обечайки от хвоста: без неё рисунок на талии и боках растягивался бы */
   #measureSides(variant) {
@@ -124,7 +150,7 @@ export class Stage extends EventTarget {
       m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);
     }
   }
-  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none'); } this.holding.dirty = true; if (this.build && !this.frame) this.build.bind(); }
+  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none'); } this.holding.dirty = this.moved = true; if (this.build && !this.frame) this.build.bind(); }
 
   apply(config, ms = 0) {
     const old = this.config || {}; this.config = { ...config };
@@ -204,7 +230,7 @@ export class Stage extends EventTarget {
     const a = this.explode; if (!ms) { this.tweens.delete('explode'); this.explode = v; this.moved = true; this.invalidate(); return Promise.resolve(); }
     return this.tween('explode', ms, t => { this.explode = a + (v - a) * t; this.moved = true; if (t === 1 && v === 0) for (const p of this.parts || []) { p.drag.set(0, 0, 0); p.dragTo.set(0, 0, 0); } this.dispatchEvent(new Event('explode')); }, t => t);
   }
-  #glass(on) { for (const l of Object.values(this.looks)) if (l.shell && l.base.transparent !== on) for (const m of [l.base, l.hot]) { m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } }
+  #glass(on) { for (const l of Object.values(this.looks)) if (l.shell && l.base.transparent !== on) for (const m of [l.base, l.hot]) { m.transparent = on; m.depthWrite = !on; m.blending = on ? THREE.NormalBlending : THREE.NoBlending; } }
   /** Прозрачность, 0…1: видно пружины, клоцы, контробечайки, анкер и болты */
   setGhost(v, ms = 0) {
     const a = this.ghost, glass = on => this.#glass(on);
@@ -248,7 +274,7 @@ export class Stage extends EventTarget {
     this.dist = f.dist; this.home2 = f.pan; if (!this.turned) this.pan.copy(f.pan); this.invalidate();
   }
 
-  invalidate() { this.raf ??= requestAnimationFrame(t => this.#frame(t)); }
+  invalidate() { if (this.compiled) this.raf ??= requestAnimationFrame(t => this.#frame(t)); }
   #frame(now) {
     this.raf = null; const dt = Math.min(.05, (now - (this.last || now - 16)) / 1000); let busy = false;
     for (const [k, w] of [...this.tweens]) {
@@ -268,11 +294,18 @@ export class Stage extends EventTarget {
     this.last = busy ? now : 0; this.dispatchEvent(new Event('frame'));
     if (busy) this.invalidate();
   }
-  /** Если устройство не успевает, на время движения снижаем чёткость. Остановившаяся гитара всегда рисуется с полной */
+  /** Если видеокарта не успевает, на время движения немного снижаем чёткость, а когда успевает, возвращаем. Остановившаяся гитара всегда рисуется с полной.
+   *  Судим по середине из 24 кадров: одна заминка ничего не значит */
   #pace(dt, busy) {
-    if (!busy) { if (this.shown !== this.dpr) { this.#sharp(this.dpr); this.draw(); } return; }
-    if (this.last) this.slow = dt > .021 ? this.slow + 1 : Math.max(0, this.slow - .25);
-    if (this.slow > 5 && this.motion > .9) { this.motion = Math.max(.9, this.motion * .82); this.slow = 0; }
+    if (!busy) { this.times.length = this.before = 0; if (this.shown !== this.dpr) { this.#sharp(this.dpr); this.draw(); } return; }
+    if (this.last) this.times.push(dt);
+    if (this.times.length >= 24) {
+      const m = this.times.sort((a, b) => a - b)[12], low = this.dpr * .7, was = this.before; this.times.length = 0; this.before = 0;
+      if (was && m > was * .94) { this.motion = this.dpr; this.rest = 12; }      // не помогло: занят процессор, а не видеокарта, и терять чёткость незачем
+      else if (this.rest > 0) this.rest--;
+      else if (m > .021 && this.motion > low) { this.before = m; this.motion = Math.max(low, this.motion * .84); }
+      else if (m < .0175 && this.motion < this.dpr && ++this.easy > 1) { this.easy = 0; this.motion = Math.min(this.dpr, this.motion * 1.1); }
+    }
     if (this.shown !== this.motion) this.#sharp(this.motion);
   }
   #sharp(v) { this.shown = v; this.renderer.setPixelRatio(v); }
@@ -281,7 +314,7 @@ export class Stage extends EventTarget {
     if (laid) for (const p of this.parts) put(p, E, this.build ? this.build.home(p) : this.spot); else for (const m of this.meshes) if (m.visible) { m.position.copy(m.userData.to).multiplyScalar(smooth(E * 1.45 - m.userData.late)); if (this.laid) m.quaternion.identity(); }
     const off = id => { const g = this.groups.get(id), p = laid && g?.meshes.find(m => m.userData.used)?.userData.part; return !g ? 0 : g.hidden ? 1 : p ? clamp(p.t * 5 + p.drag.length() / 130, 0, 1) : clamp(E * 2, 0, 1); };
     const open = shared.uOpen.value = Math.max(off('top'), off('back')), G = shared.uGhost.value = this.ghost, mid = V();
-    for (const m of this.meshes) if (m.userData.inner) m.castShadow = open > 0 || G > 0;      // в закрытом корпусе их тени не видны
+    for (const m of this.meshes) if (m.userData.inner) { m.castShadow = open > 0 || G > 0; m.renderOrder = open || G ? 0 : 1; }      // в закрытом корпусе их тени не видны
       else if (m.userData.shell) { m.castShadow = G < .3; m.renderOrder = G ? mid.copy(m.userData.mid).applyQuaternion(m.quaternion).add(m.position).applyQuaternion(this.q).z : 0; }      // прозрачные детали рисуются от дальних к ближним
     this.root.quaternion.copy(this.q); this.rig.position.copy(this.pivot).negate(); this.root.position.set(this.pan.x, this.pan.y, 0);
     const hand = laid && this.holding.part ? this.holding : null;
@@ -293,8 +326,11 @@ export class Stage extends EventTarget {
     shared.uRoom.value = R; shared.uEye.value = this.camera.position.z; shared.uCool.value.set(-640 * k, -140 * k, 260 * k - this.camera.position.z, this.plain ? 0 : 1.15e5 * k * k * (1 - R));
     shared.uPx.value = 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / (this.frame?.h || this.canvas.clientHeight * this.shown);
     if (hand) { hand.place(); if (this.moved) hand.dirty = true; if (hand.was !== hand.h) { this.moved = true; if (hand.h === 1) hand.dirty = true; } hand.was = hand.h; }      // тень на столе уходит вместе с деталью
-    this.root.updateMatrixWorld(); if (R && this.moved) { this.moved = false; this.bench.shade(this.scene, this.meshes); }
-    if (hand) hand.draw(); else this.renderer.render(this.scene, this.camera);
+    this.root.updateMatrixWorld(); const moved = this.moved || R < 1 || this.frame; if (R && this.moved) { this.moved = false; this.bench.shade(this.scene, this.meshes); }
+    // лампа стоит на столе: пока на нём ничего не сдвинулось, тень та же, и рисовать её заново незачем
+    const map = this.renderer.shadowMap, still = !moved && !hand && this.cast; map.autoUpdate = !still; if (R) this.key.shadow.camera.up.set(0, 1, 0).applyQuaternion(this.q); else this.key.shadow.camera.up.copy(Y); this.cast = R === 1 && !hand && !this.frame;
+    if (still) { this.key.updateMatrixWorld(); this.key.target.updateMatrixWorld(); this.key.shadow.updateMatrices(this.key); }
+    if (hand) hand.draw(); else this.renderer.render(this.scene, this.camera); map.autoUpdate = true;
   }
   /** Студийный свет сменяется лампой над верстаком. Она стоит на месте относительно стола, поэтому тени при вращении не бегут */
   #lights(R, F, k) {
@@ -316,6 +352,11 @@ export class Stage extends EventTarget {
   project(p, n) {
     const w = V(...p).sub(this.pivot).applyQuaternion(this.q).add(this.root.position), s = w.clone().project(this.camera), v = this.camera.position.clone().sub(w).normalize();
     return { x: (s.x + 1) / 2 * this.canvas.clientWidth, y: (1 - s.y) / 2 * this.canvas.clientHeight, facing: V(...n).applyQuaternion(this.q).dot(v) };
+  }
+  /** Нарисовать что-то постороннее в размере w × h: fn получает рендер. Экран в том же кадре рисуется заново, поэтому этого не видно */
+  aside(w, h, fn) {
+    const R = this.renderer, lit = R.toneMappingExposure; R.setPixelRatio(1); R.setSize(w, h, false); R.toneMappingExposure = 1;
+    try { fn(R); } finally { R.toneMappingExposure = lit; this.#sharp(this.shown); R.setSize(this.canvas.clientWidth || 1, this.canvas.clientHeight || 1, false); this.holding.dirty = this.moved = true; if (this.compiled) this.draw(); }
   }
   /** Кадр w × h точек для проекта, экран при этом не меняется. view — имя ракурса или { pose, at, span }, free — место для гитары в долях кадра, lens — во сколько раз длиннее объектив: у чертежа перспективы почти нет */
   render(view, w, h, { paint, free = [.06, .06, .88, .88], lens = 1, ghost = 0, plain = false } = {}) {

@@ -251,6 +251,7 @@ async function project() {
   if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')]; clearTimeout(trying); if (tried) { tried = false; await show(config); }
   for (const b of buttons) { b.disabled = true; b.textContent = t('Собираю PDF…'); }
   try {
+    await Promise.race([stage.sharp(), new Promise(ok => setTimeout(ok, 9000))]);      // для печати нужны полные снимки дерева
     const blob = await makeProject({ config: { ...config }, d: { ...info.om, outline: info.outlines.om }, stage }), a = el('a', { href: URL.createObjectURL(blob), download: `${t('Гитара {0}', nameOf(STEPS[0]))} ${new Date().toLocaleDateString('sv')}.pdf` });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); if ($('spec').open) $('spec').close(); toast(t('Проект готов: PDF в загрузках'));
   } catch (e) { console.error(e); toast(t('Не получилось собрать PDF. Проверьте соединение и попробуйте ещё раз.'), 5000); }
@@ -295,6 +296,7 @@ async function start() {
   try { stage = new Stage($('stage')); } catch { return status(t('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.')); }
   window.stage = stage; stage.tint(light()); voice(config.top, config.body); stage.config = config; stage.view = 'hero';
   fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
+  for (const k of ['top', 'body', 'neck', 'board', 'bridge', 'veneer', 'bind']) { const d = LOOKS[config[k]]; if (d?.kind === 'wood') board(d.map).catch(() => {}); }      // дерево качается вместе с моделью, а не после неё
   try { await stage.load(config); } catch (e) { console.error(e); return status(t('Модель не загрузилась. Проверьте соединение и обновите страницу.')); }
   await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
@@ -315,7 +317,8 @@ async function start() {
   addEventListener('resize', measure);
   status(''); stage.explode = .5; stage.setExplode(0, 1900);
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
-  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); stage.prepareBench().catch(() => {}); }, 60);
+  // потом догружаем то, что понадобится дальше: звук, верстак и полные снимки дерева
+  setTimeout(async () => { chips = await drawSwatches(stage, STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); stage.settle().catch(() => {}); }, 60);
 }
 addEventListener('hashchange', () => { const c = read(); config = c; voice(c.top, c.body); if (!stage?.ready) return; show(c).then(() => { open(step); labels(); }).catch(() => {}); });
 start();

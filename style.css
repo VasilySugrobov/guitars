@@ -62,7 +62,7 @@ canvas:focus-visible { outline-offset: -3px; }
 .toast { position: fixed; z-index: 9; left: 50%; top: 84px; translate: -50% -12px; padding: 11px 18px; border-radius: var(--r); background: var(--hi); color: var(--on); opacity: 0; transition: opacity .25s, translate .35s cubic-bezier(.2, .8, .2, 1); pointer-events: none; }
 .toast.on { opacity: 1; translate: -50% 0; }
 
-/* Справа ракурсы, внизу по центру прозрачность */
+/* Справа ракурсы, под ними ползунок с внутренностями, ещё ниже подсказка про мышь */
 .side { position: fixed; z-index: 3; right: var(--edge); top: 50%; translate: 0 -50%; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .views { display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 12px; }
 .views button { padding: 7px 0; min-width: 64px; text-align: right; color: var(--dim); transition: color .2s; }
@@ -214,12 +214,13 @@ dt { color: var(--dim); } dd { text-align: right; font-weight: 500; }
   .parts .pick { padding: 4px 0 4px 11px; } .parts .eye { width: 30px; height: 25px; } .parts .eye svg { width: 15px; } .picked { min-height: 104px; padding: 10px 11px; gap: 9px 6px; font-size: 12px; } .picked b { font-size: 14.5px; }
   .meter { min-height: 20px; font-size: 12px; } .about { padding: 12px 11px 4px; } .about h2 { font-size: 17px; } .about dl { margin-top: 9px; } #hand .swatches { padding: 8px 11px 4px; } .acts { padding: 10px 11px 11px; } .acts button { min-height: 33px; border-radius: 8px; font-size: 12.5px; }
   .views { font-size: 12.5px; margin: 0; } .views button { padding: 5px 0; min-width: 54px; }
-  .glass { left: max(50%, var(--edge) + 410px); bottom: 14px; width: 212px; gap: 10px; padding: 3px 3px 3px 12px; border-radius: 11px; } .glass button { width: 34px; height: 34px; border-radius: 8px; } .glass svg { width: 15px; height: 23px; }
+  .glass { left: auto; right: var(--edge); translate: none; bottom: 86px; width: 257px; gap: 10px; padding: 3px 3px 3px 12px; border-radius: 11px; } .glass button { width: 34px; height: 34px; border-radius: 8px; } .glass svg { width: 15px; height: 23px; }
   .panel input[type=range], .glass input[type=range] { height: 26px; }
   .panel ::-webkit-slider-thumb, .glass ::-webkit-slider-thumb { width: 16px; height: 16px; margin-top: -6.5px; }
   .panel ::-moz-range-thumb, .glass ::-moz-range-thumb { width: 16px; height: 16px; }
   .keys { bottom: 14px; gap: 13px; font-size: 11px; } .keys li { gap: 6px; } .keys svg { width: 26px; height: 27px; }
 }
+@media (min-width: 821px) and (max-width: 1080px), (min-width: 821px) and (hover: none) { .glass { bottom: 14px; } }
 @media (max-height: 900px) and (min-width: 821px) { dl { margin: 10px 0 12px; } dl div { padding: 5px 0; } }
 @media (max-height: 740px) and (min-width: 821px) { .tabs button { min-height: 23px; } .tabs .gap { margin-top: 3px; } .swatch .chip { height: calc(var(--h, 112px) * .56); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

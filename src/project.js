@@ -22,7 +22,7 @@ async function chip(url, look, w, h) {
 /** config — выбор, d — размеры модели, stage — сцена. -> Blob */
 export async function makeProject({ config, d, stage }) {
   const shape = SHAPES.find(s => s.id === config.shape), cut = config.shape === 'om-cut', of = id => LOOKS[config[id]], opts = STEPS.filter(s => s.options), looks = opts.filter(s => s.id !== 'gear');
-  const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(looks.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
+  const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(stage, looks.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
   const doc = new Pdf({ title: t('Проект гитары {0}', shape.name), lang, width: W, height: H, fonts: { r, b } }), logo = document.querySelector('#logo path').getAttribute('d');
   const small = Math.min(screen.width, screen.height) < 600 ? .6 : 1, px = v => Math.round(v * 9.5 * small);      // около 240 точек на дюйм
   const shot = async (view, w, h, o = {}) => { await pause(); return stage.render(view, px(w), px(h), { paint: night, ...o }); };

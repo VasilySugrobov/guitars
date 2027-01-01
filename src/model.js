@@ -63,7 +63,7 @@ function run(loop, near, gap = .3) {
 
 /** -> Map имя детали -> BufferGeometry в мм системы модели */
 export async function loadParts(url) {
-  const res = await fetch(url, { cache: 'no-cache' });      // сверяется с сервером: новый код не должен получить старую модель из памяти браузера
+  const res = await fetch(url, url.includes('?') ? {} : { cache: 'no-cache' });      // на опубликованном сайте в адресе стоит версия модели, у себя на компьютере сверяемся с сервером
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   const buf = await inflate(res), n = new DataView(buf).getUint32(0, true), bytes = new Uint8Array(buf);
   const head = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))), base = 4 + n, out = new Map();
