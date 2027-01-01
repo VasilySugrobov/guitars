@@ -1,10 +1,11 @@
 import { Stage } from './stage.js';
 import { drawSwatches } from './swatches.js';
 import { board } from './materials.js';
-import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS } from './catalog.js';
+import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS, SPECIAL, GAUGE } from './catalog.js';
+import { WORK } from './build.js';
 import { makeProject, backdrop } from './project.js';
 import { t, lang, setLang, follow, number, low } from './lang.js';
-import { pluck, voice, near, prepare, SCALE } from './sound.js';
+import { pluck, voice, near, prepare, knock, ready, SCALE } from './sound.js';
 
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -29,7 +30,7 @@ const toast = (s, ms = 2600) => { $('toast').textContent = s; $('toast').classLi
 
 // ---------- панель выбора ----------
 // первый раздел — готовые сочетания, дальше по одному на каждую деталь
-const TABS = [{ id: 'set', tab: 'Сочетания' }, ...STEPS]; follow(TABS, SHAPES, PRESETS, GROUPS, Object.values(LOOKS));
+const TABS = [{ id: 'set', tab: 'Сочетания' }, ...STEPS]; follow(TABS, SHAPES, PRESETS, GROUPS, SPECIAL, WORK, Object.values(LOOKS));
 const preset = c => PRESETS.find(p => Object.keys(p.set).every(k => p.set[k] === c[k]));
 const itemsOf = s => s.id === 'set' ? PRESETS : s.options ? s.options.map(id => ({ id, ...LOOKS[id] })) : SHAPES;
 const chosen = s => s.id === 'set' ? preset(config)?.id : config[s.id];
@@ -55,18 +56,20 @@ function chipOf(s, o) {
   if (o.kind !== 'none') return plank(o.id);
   const c = svg('svg', { viewBox: '0 0 72 112', class: 'chip', 'aria-hidden': 'true' }); c.append(svg('rect', { x: 1, y: 1, width: 70, height: 110, rx: 3 }), svg('path', { d: 'M1 111 71 1' })); return c;
 }
+/** Образец: нажали — выбрали, навели — примерили. group — имя набора переключателей */
+function swatch(s, o, group = s.id) {
+  const input = el('input', { type: 'radio', name: group, value: o.id, checked: chosen(s) === o.id, disabled: !!o.soon, onchange: () => choose(s, o.id) });
+  const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: t('Скоро') }));
+  const l = el('label', { className: 'swatch' }, input, chipOf(s, o), name);
+  if (s.id !== 'shape') { l.onpointerenter = e => e.pointerType === 'mouse' && preview(s, o.id); l.onpointerleave = () => preview(); }
+  return l;
+}
 function open(i) {
   step = i; const s = TABS[i], items = itemsOf(s), n = items.length;
   tabs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
   $('options').setAttribute('aria-labelledby', 'tab-' + s.id);
   const box = $('swatches'); box.classList.toggle('shapes', s.id === 'shape'); box.style.setProperty('--n', n > 4 ? 3 : 2); box.style.setProperty('--h', n > 2 ? '62px' : '112px');
-  box.replaceChildren(...items.map(o => {
-    const input = el('input', { type: 'radio', name: s.id, value: o.id, checked: chosen(s) === o.id, disabled: !!o.soon, onchange: () => choose(s, o.id) });
-    const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: t('Скоро') }));
-    const l = el('label', { className: 'swatch' }, input, chipOf(s, o), name);
-    if (s.id !== 'shape') { l.onpointerenter = e => e.pointerType === 'mouse' && preview(s, o.id); l.onpointerleave = () => preview(); }
-    return l;
-  }));
+  box.replaceChildren(...items.map(o => swatch(s, o)));
   box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   if (stage?.ready && s.id === 'gear') for (const o of items) stage.prepare(o.id).catch(() => {});
   if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
@@ -86,7 +89,7 @@ function preview(s, id) {
     tried = true; show({ ...config, ...change(s, id) }, 260).catch(() => {}); note(id);
   }, s ? 110 : 90);
 }
-const save = () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); voice(config.top, config.body); note(); labels(); };
+const save = () => { if (stage?.holding.on) queueMicrotask(shop); history.replaceState(null, '', '#' + new URLSearchParams(config)); voice(config.top, config.body); note(); labels(); };
 async function choose(s, id) {
   clearTimeout(trying); tried = false; const before = config; config = { ...config, ...change(s, id) }; save(); if (!stage?.ready) return;
   const back = s => { config = before; save(); open(step); show(config).catch(() => {}); toast(s); };
@@ -97,9 +100,9 @@ $('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
 
 // ---------- ракурсы ----------
 const VIEWLIST = [['hero', 'Общий'], ['front', 'Спереди'], ['back', 'Сзади'], ['side', 'Сбоку'], ['head', 'Голова'], ['board', 'Накладка'], ['body', 'Корпус'], ['hole', 'Розетка']];
-const SHOPVIEWS = [['bench', 'Весь верстак'], ['above', 'Сверху'], ['plates', 'Дека и дно'], ['frames', 'Каркас'], ['long', 'Гриф'], ['small', 'Мелкие детали']];
+const SHOPVIEWS = [['bench', 'Весь верстак'], ['whole', 'Гитара'], ['above', 'Сверху'], ['plates', 'Дека и дно'], ['frames', 'Каркас'], ['long', 'Гриф'], ['small', 'Мелкие детали']];
 // у мастерской свои ракурсы: к местам на верстаке идём только по разложенным деталям
-const look = id => { if (!stage?.ready) return; if (stage.laid && id !== 'bench' && id !== 'above' && stage.explode < .98) stage.setExplode(1, 3000 * (1 - stage.explode)); stage.go(id); };
+const look = id => { if (!stage?.ready) return; if (stage.laid && !stage.build && !['bench', 'above', 'whole'].includes(id) && stage.explode < .98) stage.setExplode(1, 3000 * (1 - stage.explode)); stage.go(id); };
 const buttons = (list, shop) => list.map(([id, s]) => el('button', { type: 'button', textContent: t(s), hidden: shop, onclick: () => look(id) }));
 const viewButtons = buttons(VIEWLIST, false), shopButtons = buttons(SHOPVIEWS, true);
 $('views').append(...viewButtons, ...shopButtons);
@@ -148,35 +151,84 @@ function place() {
 // ---------- мастерская ----------
 const rows = new Map(GROUPS.map(g => {
   const eye = el('button', { type: 'button', className: 'eye', innerHTML: EYE, onclick: () => hide(g.id) });
-  const li = el('li', {}, el('button', { type: 'button', className: 'pick', textContent: g.name, onclick: () => stage.select(stage.selected === g.id ? null : g.id), onmouseenter: () => stage.hover(g.id), onmouseleave: () => stage.hover(undefined) }), eye);
+  const li = el('li', {}, el('button', { type: 'button', className: 'pick', textContent: g.name, onclick: () => take(null, g.id, true), onmouseenter: () => stage.hover(g.id), onmouseleave: () => stage.hover(undefined) }), eye);
   li.eye = eye; $('partlist').append(li); return [g.id, li];
 }));
-const hide = id => { stage.setHidden(id, !stage.groups.get(id).hidden); shop(); };
+const hide = id => { stage.holding.drop(300); stage.setHidden(id, !stage.groups.get(id).hidden); shop(); };
 function material(g) { const s = STEPS.find(x => x.id === g.mat); return s ? nameOf(s) : g.mat; }
 function shop() {
-  if (!stage?.ready) return;
+  if (!stage?.ready) return; if (stage.holding.on) return card(); if (stage.build) return work();
   for (const [id, li] of rows) {
     const g = stage.groups.get(id); li.classList.toggle('sel', stage.selected === id); li.classList.toggle('hot', stage.over === id); li.classList.toggle('away', g.hidden);
     li.eye.title = t(g.hidden ? 'Показать' : 'Спрятать'); li.eye.setAttribute('aria-label', `${li.eye.title}: ${low(g.name)}`);
   }
-  const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = t(E > .5 ? 'Собрать' : 'Разобрать'); $('reset').disabled = !stage.touched && E < .001;
+  const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = t(E > .5 ? 'Собрать' : 'Разобрать'); $('reset').disabled = !stage.touched && E < .001; $('self').disabled = !!stage.starting;
   const g = stage.selected && stage.groups.get(stage.selected);
-  if (!g) return $('picked').replaceChildren(el('div', { textContent: touch.matches ? `${t('Двигайте детали по верстаку пальцем. Двойное нажатие возвращает деталь на место.')} ${t('Проведите по столу, чтобы повернуть его, двумя пальцами приблизьте.')}` : `${t('Двигайте детали по верстаку, их можно класть друг на друга. Двойное нажатие возвращает деталь на место.')} ${t('За пустое место двигается весь стол, нажатым колесом он вращается.')}` }));
+  if (!g) return $('picked').replaceChildren(el('div', { textContent: `${t('Нажмите на деталь, чтобы взять её в руки. Потяните, и она поедет по столу.')} ${t(touch.matches ? 'Проведите по столу, чтобы повернуть его, двумя пальцами приблизьте.' : 'За пустое место двигается весь стол, нажатым колесом он вращается.')}` }));
   const list = g.meshes.filter(m => m.userData.used), b = list.reduce((a, m) => a.union(m.geometry.boundingBox), list[0].geometry.boundingBox.clone()), s = ['x', 'y', 'z'].map(k => b.max[k] - b.min[k]).sort((p, q) => q - p);
-  const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${t(list.length > 1 ? 'Габарит всех вместе' : 'Габарит')} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} ${t('мм')}.`);
+  const text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${t(list.length > 1 ? 'Габарит всех вместе' : 'Габарит')} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} ${t('мм')}.`);
   const buttons = [act(t(g.hidden ? 'Показать' : 'Спрятать'), () => hide(g.id))]; if (stage.shifted(g.id)) buttons.unshift(act(t('Вернуть на место'), () => { stage.putBack(g.id); shop(); }));
   $('picked').replaceChildren(text, ...buttons);
 }
-let going = false;
+const act = (textContent, onclick, className = 'next') => el('button', { type: 'button', className, textContent, onclick });
+/** Что видно в меню мастерской: список деталей, шаги сборки или карточка детали, которую держат в руках */
+function face() {
+  const hand = stage.holding.on, build = !!stage.build; document.body.classList.toggle('holding', hand); document.body.classList.toggle('building', build);
+  $('hand').hidden = !hand; $('work').hidden = hand || !build; $('browse').hidden = hand || build; viewnames();
+}
+const viewnames = () => shopButtons.forEach((b, i) => { b.hidden = document.body.dataset.mode !== 'shop' || (SHOPVIEWS[i][0] === 'whole' && !stage.build); });
+
+// деталь в руках
+let back = null;
+/** Взять деталь: part — ту, на которую нажали, иначе первую в узле id. keys — взяли из списка, значит, и вернёмся к нему */
+function take(part, id, keys) {
+  if (!stage?.ready || !stage.laid || stage.leaving || stage.ending) return; part ??= stage.parts.filter(p => p.list.some(m => m.userData.group.id === id)).sort((a, b) => id === 'tuners' ? b.list.length - a.list.length : 0)[0]; if (!part) return;
+  if (stage.groups.get(id).hidden) stage.setHidden(id, false); if (!part.list.some(m => m.visible)) return toast(t('Без пикгарда'));
+  back = keys ? document.activeElement : null; stage.select(null); stage.over = undefined; stage.holding.part = null; $('hand').dataset.key = ''; card(part, id); $('hand').hidden = false; $('browse').hidden = $('work').hidden = true;
+  const p = $('panel').getBoundingClientRect(), W = innerWidth, H = innerHeight; stage.holding.take(part, id, W <= 820 ? { x: 18, y: 66, w: W - 36, h: p.top - 66 - 18 } : { x: p.right + 40, y: 70, w: W - p.right - 80, h: H - 70 - 60 }); if (keys) $('hand').querySelector('button')?.focus({ preventScroll: true });
+}
+function card(part = stage.holding.part, id = stage.holding.gid) {
+  const g = stage.groups.get(id), mine = part.list.filter(m => m.userData.group.id === id), name = (mine[0] || part.list[0]).name, s = STEPS.find(x => x.id === g.mat), opts = (s?.options || []).filter(v => LOOKS[v].kind !== 'none'), w = stage.build?.of(part), key = [name, id, lang, config[s?.id], chips.size, w && stage.build.ready(w), part.own].join();
+  if ($('hand').dataset.key === key) return; $('hand').dataset.key = key;
+  const own = SPECIAL.find(x => x.re.test(name)), n = id === 'strings' && +name.match(/\d/)[0], thick = info.om?.thick[{ top: 0, back: 1, sides: 2 }[id]], size = stage.sizes(part, id).slice(0, thick && id !== 'sides' ? 2 : 3).map(v => mm(Math.round(v * 10) / 10)), row = (a, b) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b }));
+  const box = el('div', { className: 'about' }, el('h2', { textContent: n ? t('Струна {0}', n) : own?.one || g.one || g.name }), el('p', { textContent: own?.about || g.about }), el('dl', {}, row(t('Материал'), material(g)), n ? row(t('Диаметр'), `${number(GAUGE[n - 1], { minimumFractionDigits: 2 })} ${t('мм')}`) : row(t('Размер'), `${size.join(' × ')} ${t('мм')}`), ...(thick ? [row(t('Толщина'), `${mm(thick)} ${t('мм')}`)] : [])));
+  const acts = el('div', { className: 'acts' }), put = act(t('Положить'), () => stage.holding.drop(), 'solid'); acts.append(put);
+  if (w && part.own > 0) {
+    if (stage.build.ready(w)) { put.className = 'next'; acts.prepend(act(t('Поставить на гитару'), () => { stage.build.put(part, false); stage.holding.drop(900); }, 'solid')); } else box.append(el('p', { className: 'early', textContent: early(w) }));
+  } else if (!w) { if (stage.shifted(id)) acts.append(act(t('Вернуть на место'), () => { stage.putBack(id); stage.holding.drop(); })); else acts.append(act(t('Спрятать'), () => hide(id))); }
+  const woods = opts.length > 1 ? [el('fieldset', { className: 'swatches', ariaLabel: s.spec }, ...opts.map(v => swatch(s, { id: v, ...LOOKS[v] }, 'hand-' + s.id)))] : []; if (woods[0]) { woods[0].style.setProperty('--n', opts.length === 4 && s.id !== 'tuners' ? 2 : Math.min(4, opts.length)); woods[0].style.setProperty('--h', '62px'); }
+  const at = $('hand').querySelector('.swatches')?.scrollLeft || 0, focus = $('hand').contains(document.activeElement) && document.activeElement.value; $('hand').replaceChildren(box, ...woods, acts);
+  if (woods[0]) { woods[0].scrollLeft = at; if (focus) woods[0].querySelector(`[value="${focus}"]`)?.focus({ preventScroll: true }); }
+}
+
+// сборка своими руками
+const workName = w => w.name || stage.groups.get(w.lead[0]).name, early = w => t('Рано. Сначала: {0}.', stage.build.missing(w).map(x => low(workName(x))).join(', '));
+function work() {
+  const B = stage.build, L = B.list, n = L.filter(w => w.done).length, next = B.next; $('meter').value = n / L.length; $('count').textContent = t('{0} из {1}', n, L.length); $('assist').hidden = B.complete; $('quit').textContent = t(B.complete ? 'Разобрать снова' : 'Выйти');
+  const key = L.map(w => +w.done + '' + +B.ready(w)).join() + lang + L.length; if ($('steplist').dataset.key === key && $('worknote').dataset.done === String(B.done)) return; $('steplist').dataset.key = key; $('worknote').dataset.done = B.done;
+  $('steplist').replaceChildren(...L.map(w => {
+    const now = B.ready(w), b = el('button', { type: 'button', className: 'pick', textContent: workName(w), onclick: () => { const p = B.first(w) || w.parts[0]; take(p, p.list[0].userData.group.id, true); }, onmouseenter: () => stage.hover(w.lead[0]), onmouseleave: () => stage.hover(undefined) });
+    b.setAttribute('aria-label', `${workName(w)}, ${t(w.done ? 'стоит' : now ? 'можно ставить' : 'пока рано')}`); return el('li', { className: w.done ? 'done' : w === next ? 'ready next-up' : now ? 'ready' : 'later' }, b);
+  }));
+  const li = $('steplist').querySelector('.next-up'), box = $('steplist'); if (li) box.scrollTo({ top: li.offsetTop - box.offsetTop - box.clientHeight / 2.6, left: li.offsetLeft - box.offsetLeft - 12, behavior: 'smooth' });
+  $('worknote').replaceChildren(el('div', {}, el('b', { textContent: next ? t('Дальше: {0}', low(workName(next))) : t('Гитара собрана') }), t(next ? 'Потяните деталь на светящееся место на гитаре. Если нажать на неё, её можно рассмотреть.' : 'Проведите по струнам: она звучит.')));
+}
+$('self').onclick = () => { ready(); stage.startBuild(); };
+$('assist').onclick = () => { const B = stage.build, w = B?.next; if (w) B.put(B.first(w), false); };
+$('quit').onclick = () => { stage.go('bench', 1600); stage.endBuild(false, 2600); };
+
+let going = false, seen = 0;
 async function mode(m) {
   if (document.body.dataset.mode === m || going) return; const on = m === 'shop'; going = true;
   if (on) { const wait = setTimeout(() => toast(t('Готовлю верстак…'), 9000), 250); try { await stage.prepareBench(); } catch { going = false; return toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 4000); } finally { clearTimeout(wait); $('toast').classList.remove('on'); } }
-  going = false; document.body.dataset.mode = stage.mode = m;
+  going = false; stage.holding.clear(); document.body.dataset.mode = stage.mode = m;
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('shop').hidden = !on; $('config').hidden = on; for (const b of viewButtons) b.hidden = on; for (const b of shopButtons) b.hidden = !on; $('views').scrollLeft = 0; stage.select(null);
+  $('shop').hidden = !on; $('config').hidden = on; for (const b of viewButtons) b.hidden = on; viewnames(); $('views').scrollLeft = 0; stage.select(null);
+  // в мастерской корпус всегда обычный, а выбранное в конфигураторе возвращается вместе с ним
+  drawer(false); if (on) { seen = +$('glass').value; if (seen) ghost(0, 500); } else if (seen) ghost(seen, 900);
   // гитара опускается на верстак, и детали по очереди расходятся по своим местам
   measure(); if (on) { stage.enter(true, 900); stage.go('bench', 1400); stage.setExplode(1, 3800); }
-  else { stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
+  else { if (stage.build) stage.endBuild(true, 1500); else stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => stage?.ready && mode(b.dataset.go));
 $('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 3000); stage.setExplode(on ? 1 : 0, 3400); };
@@ -222,8 +274,8 @@ function langButton() { const en = lang === 'en'; Object.assign($('lang'), { tex
 $('lang').onclick = () => {
   if (making) return; setLang(lang === 'en' ? 'ru' : 'en'); langButton();
   TABS.forEach((s, i) => { tabs[i].firstChild.data = s.tab; }); viewButtons.forEach((b, i) => { b.textContent = t(VIEWLIST[i][1]); }); shopButtons.forEach((b, i) => { b.textContent = t(SHOPVIEWS[i][1]); });
-  for (const g of GROUPS) { rows.get(g.id).querySelector('.pick').textContent = g.name; const s = stage?.groups?.get(g.id); if (s) Object.assign(s, { name: g.name, mat: g.mat }); }
-  const at = $('swatches').scrollLeft; open(step); $('swatches').scrollLeft = at; labels(); shop();
+  for (const g of GROUPS) { rows.get(g.id).querySelector('.pick').textContent = g.name; const s = stage?.groups?.get(g.id); if (s) Object.assign(s, { name: g.name, mat: g.mat, one: g.one, about: g.about }); }
+  const at = $('swatches').scrollLeft; open(step); $('swatches').scrollLeft = at; labels(); shop(); if (stage?.build) work();
 };
 langButton();
 
@@ -237,12 +289,18 @@ async function start() {
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
   stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
   stage.addEventListener('hover', e => { const g = stage.groups.get(e.detail); $('stage').classList.toggle('hot', !!g && (stage.mode === 'shop' || STEPS.some(s => s.id === g.mat))); if (stage.mode === 'shop') shop(); });
-  stage.addEventListener('tap', e => { if (stage.mode === 'shop') return stage.select(e.detail); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
+  stage.addEventListener('tap', e => { if (stage.mode === 'shop') return e.detail && !stage.starting ? take(stage.tapped, e.detail) : stage.select(null); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
   stage.addEventListener('string', e => { const { n, x, delay = 0, power = .5 } = e.detail, f = fretAt(x); pluck(n, f, delay, power, f ? 0 : x); stage.pluck(n, delay, power); });
   // на телефоне подсказок с мышью нет, поэтому один раз говорим словами
   if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { if (stage.mode === 'shop') return; toast(t('Проведите по струнам'), 4000); localStorage.setItem('strum', 1); }, 2600);
+  stage.addEventListener('away', () => stage.holding.drop());
+  stage.addEventListener('hand', () => { face(); if (stage.holding.on) return card(); shop(); if (back?.isConnected && back.offsetParent) back.focus({ preventScroll: true }); back = null; });
+  stage.addEventListener('build', () => { if (!stage.holding.on) { face(); shop(); } else card(); });
+  stage.addEventListener('early', e => toast(early(e.detail)));
+  stage.addEventListener('seat', e => knock(e.detail));
+  stage.addEventListener('built', () => { shop(); stage.select(null); if (stage.holding.on) return; stage.go('whole', 2200); toast(t('Гитара собрана. Проведите по струнам'), 5000); for (let i = 0; i < 6; i++) { pluck(6 - i, 0, .9 + i * .07, .5, 560); stage.pluck(6 - i, .9 + i * .07, .5); } });
+  addEventListener('keydown', e => { if (e.key === 'Escape' && stage.holding.on && !document.querySelector('dialog[open]')) stage.holding.drop(); });
   stage.addEventListener('near', e => near(fretAt(e.detail)));
-  stage.addEventListener('twice', e => { if (stage.mode === 'shop') { stage.invalidate(); shop(); } });
   addEventListener('resize', measure);
   status(''); stage.explode = .5; stage.setExplode(0, 1900);
   // образцы рисуем после первого кадра, чтобы не задерживать гитару

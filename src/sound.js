@@ -77,3 +77,14 @@ export async function pluck(n, fret = 0, delay = 0, power = .5, x = 0) {
   if (old) { old.g.gain.setTargetAtTime(0, t, .012); old.src.stop(t + .1); }      // на одной струне одна нота
   playing[n] = strike(ctx, out, s, fret, t, power, x); out.low.gain.value = tone[0]; out.high.gain.value = tone[1];
 }
+
+/** Стук детали, вставшей на место. size — её размер, мм: чем больше, тем ниже тон */
+export function knock({ metal, size, power = .5 }) {
+  wake(); if (ctx.state !== 'running') return; const now = ctx.currentTime; if (now - (knock.last || -1) < .035) return; knock.last = now;      // от одновременных ударов остаётся один
+  const f = (metal ? 1900 : 210) * (metal ? 30 / clamp(size, 12, 60) : 500 / clamp(size, 20, 900)) ** (metal ? .3 : .5) * (.96 + Math.random() * .08), out = ctx.createGain(); out.gain.value = power * .5; out.connect(ctx.destination);
+  for (const [k, a, d] of metal ? [[1, .22, .05], [2.76, .12, .03], [5.4, .06, .015]] : [[1, .8, .045], [2.3, .35, .022], [4.1, .18, .01]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(f * k * 1.06, now); o.frequency.exponentialRampToValueAtTime(f * k, now + .02); g.gain.setValueAtTime(a, now); g.gain.setTargetAtTime(0, now, d); o.connect(g).connect(out); o.start(now); o.stop(now + d * 9); }
+  const n = Math.round(ctx.sampleRate * .012), b = ctx.createBuffer(1, n, ctx.sampleRate), x = b.getChannelData(0); for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 3;
+  const s = ctx.createBufferSource(), l = ctx.createBiquadFilter(); s.buffer = b; l.type = 'lowpass'; l.frequency.value = metal ? 7000 : 2600; s.connect(l).connect(out); s.start(now);
+}
+/** Включить звук заранее: вызывается по нажатию */
+export const ready = () => wake();

@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { loadParts, purfStrip, rosetteRing, strapButton } from './model.js';
 import { createLook, shared } from './materials.js';
-import { Bench, plan, put, TOP } from './bench.js';
+import { Bench, plan, put, spot, share, TOP } from './bench.js';
+import { Hand } from './hand.js';
+import { Build, Mark } from './build.js';
 import { LOOKS, FIXED, GROUPS, lookOf, baseName, offsetOf, shellOf, cutOf } from './catalog.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
@@ -33,7 +35,7 @@ export const VIEWS = {
   hole: { q: pose(...UP, 0, -9), at: [508, 0, 0], span: [380, 300] },
 };
 // ракурсы мастерской: наклон взгляда к столу и места на верстаке, которые должны попасть в кадр; без них виден весь верстак. whole — собранная гитара
-const ROOM = { bench: { tilt: 31 }, whole: { tilt: 36, built: true }, above: { tilt: 84 }, plates: { tilt: 45, zones: ['top', 'back'] }, frames: { tilt: 42, zones: ['topb', 'sides', 'backb'] }, long: { tilt: 44, zones: ['long'] }, small: { tilt: 50, zones: ['small'] } };
+const ROOM = { bench: { tilt: 31 }, whole: { tilt: 36, built: true }, work: { tilt: 38 }, above: { tilt: 84 }, plates: { tilt: 45, zones: ['top', 'back'] }, frames: { tilt: 42, zones: ['topb', 'sides', 'backb', 'liningt', 'liningb'] }, long: { tilt: 44, zones: ['long'] }, small: { tilt: 50, zones: ['small'] } };
 const LAMP = [420, 520, 1750], FOV = 24, WIDE = 33;
 const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -50,7 +52,7 @@ export function studio(renderer) {
   const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, .05).texture; g.dispose(); return t;
 }
 
-const AMBER = new THREE.Color('#ffe7cb'), DAWN = new THREE.Color('#e8c49a');
+const AMBER = new THREE.Color('#ffefdc'), DAWN = new THREE.Color('#d9c4ae');
 // ракурсы без наклона: для чертежа и листа с внутренностями
 const POSES = { rear: pose([0, -1, 0], [-1, 0, 0], 11, 15), flat: pose(...FRONT), edge: pose(...SIDE), up: pose(...UP) };
 
@@ -71,7 +73,7 @@ export class Stage extends EventTarget {
     this.scene.add(this.sky = new THREE.HemisphereLight('#c9d6ff', '#7a675c', .32)); this.studio = this.scene.environment;
     this.q = VIEWS.hero.q.clone(); this.pivot = V(...MID); this.zoom = this.zoomTo = 1; this.pan = new THREE.Vector2(); this.roll = new THREE.Vector2(); this.explode = 0; this.room = 0; this.yaw = 0; this.tilt = 31; this.spin = new THREE.Vector3(); this.ghost = 0;
     this.looks = {}; this.meshes = []; this.groups = new Map(); this.sets = {}; this.tweens = new Map(); this.view = 'hero'; this.ray = new THREE.Raycaster();
-    this.#input(); this.resize();
+    this.holding = new Hand(this); this.#input(); this.resize();
   }
 
   // ---------- модель ----------
@@ -86,7 +88,7 @@ export class Stage extends EventTarget {
     if (mine !== this.turn) return;      // пока грузилось, выбрали другое
     this.variant = variant; this.gear = gear; this.#measureSides(variant);
     for (const m of this.meshes) m.userData.used = ['common', variant, gear].includes(m.userData.set);
-    this.parts = null; if (this.laid) this.#plan(); this.#visible(); this.invalidate();
+    if (this.parts) this.was = this.parts; this.parts = null; this.#visible(); if (this.laid) this.#plan(); this.invalidate();
   }
   /** Настоящая длина обечайки от хвоста: без неё рисунок на талии и боках растягивался бы */
   #measureSides(variant) {
@@ -123,12 +125,12 @@ export class Stage extends EventTarget {
       m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);
     }
   }
-  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none'); } }
+  #visible() { for (const m of this.meshes) { const d = m.userData; m.visible = d.used && !d.group.hidden && !(d.group.id === 'guard' && this.config?.guard === 'none'); } this.holding.dirty = true; if (this.build && !this.frame) this.build.bind(); }
 
   apply(config, ms = 0) {
     const old = this.config || {}; this.config = { ...config };
-    const jobs = Object.values(this.looks).filter(l => config[l.slot] && old[l.slot] !== config[l.slot]).map(l => l.set(LOOKS[config[l.slot]], reduced.matches ? 0 : ms, () => this.invalidate()));
-    const f0 = shared.uMatte.value, f1 = LOOKS[config.finish].finish; if (this.finish !== f1) this.finish = f1, this.tween('finish', ms, t => { shared.uMatte.value = f0 + (f1 - f0) * t; });
+    const jobs = Object.values(this.looks).filter(l => config[l.slot] && old[l.slot] !== config[l.slot]).map(l => l.set(LOOKS[config[l.slot]], reduced.matches ? 0 : ms, () => { this.holding.dirty = true; this.invalidate(); }));
+    const f0 = shared.uMatte.value, f1 = LOOKS[config.finish].finish; if (this.finish !== f1) this.finish = f1, this.tween('finish', ms, t => { shared.uMatte.value = f0 + (f1 - f0) * t; this.holding.dirty = true; });
     this.#visible(); this.invalidate(); return Promise.all(jobs);
   }
 
@@ -139,22 +141,51 @@ export class Stage extends EventTarget {
   }
   // ---------- мастерская ----------
   /** Загрузить верстак заранее */
-  prepareBench() { return (this.bench ??= new Bench(this.renderer)).ready.then(() => { if (!this.bench.frame.parent) this.rig.add(this.bench.frame); }, e => { this.bench = null; throw e; }); }
+  prepareBench() { return (this.bench ??= new Bench(this.renderer)).ready.then(() => { if (!this.bench.frame.parent) { this.rig.add(this.bench.frame, this.mark = new Mark()); } }, e => { this.bench = null; throw e; }); }
   #plan() {
     const form = this.free.h > this.free.w * 1.05 ? 'tall' : 'wide', used = this.meshes.filter(m => m.userData.used); if (this.parts && this.bench.form === form) return;
+    const old = new Map((this.parts || this.was || []).map(p => [p.list[0].name, p])); this.holding.clear();
     this.bench.set(form, Math.min(...used.map(m => m.geometry.boundingBox.min.z))); this.parts = plan(used, form, this.bench.frame); this.moved = true;
+    if (this.build) { for (const p of this.parts) p.own = (old.get(p.list[0].name)?.own ?? 1) < 1 ? 0 : 1; this.spot = spot(form, this.bench.frame, 1); this.build.bind(); for (const w of this.build.steps) if (w.done) for (const p of w.parts) p.own = 0; this.mark.hide(); this.dispatchEvent(new Event('build')); }
   }
   /** Войти в мастерскую и выйти из неё: гитара остаётся той же, вокруг появляется верстак */
   async enter(on, ms) {
     const R0 = this.room, go = this.tween('room', ms, t => { this.room = lerp(R0, on ? 1 : 0, t); }, t => t * t * (3 - 2 * t)); this.leaving = !on;
-    if (on) { this.laid = true; this.parts = null; this.#plan(); } else this.home();
+    this.holding.clear(); if (on) { this.#noBuild(); this.laid = true; this.parts = null; this.#plan(); } else this.home();
     await go; if (this.leaving && this.laid) { await this.tweens.get('explode')?.end; if (this.leaving) { this.laid = false; this.parts = null; for (const m of this.meshes) m.quaternion.identity(); this.invalidate(); } }
+  }
+  #noBuild() { if (!this.build) return; this.build = this.spot = null; for (const p of this.parts) { p.own = undefined; p.w = 0; } this.mark.hide(); this.moved = true; this.dispatchEvent(new Event('build')); }
+  /** Сборка своими руками: детали лежат на столе, а гитару собирают на его переднем крае */
+  async startBuild() {
+    if (!this.laid || this.build || this.starting) return; this.starting = true; this.holding.clear(); this.home(); this.select(null); this.dispatchEvent(new Event('build'));
+    try { if (this.explode < 1) { this.go('bench', 1500); await this.setExplode(1, 600 + 2400 * (1 - this.explode)); } } finally { this.starting = false; }
+    if (!this.laid || this.leaving || this.explode < 1) return this.dispatchEvent(new Event('build'));
+    for (const p of this.parts) { p.own = 1; p.w = 0; } this.spot = spot(this.bench.form, this.bench.frame, 1); this.build = new Build(this); this.select(null); this.go('work', 1500); this.dispatchEvent(new Event('build'));
+  }
+  /** Закончить её: детали возвращаются на верстак или, если home, гитара собирается и встаёт на обычное место */
+  endBuild(home, ms) {
+    if (!this.build) return Promise.resolve(); const P = this.parts.map(p => [p, p.own]); this.mark.hide(); this.holding.clear(); for (const k of [...this.tweens.keys()]) if (/^(own|free)/.test(k)) this.tweens.delete(k); const W = this.parts.map(p => p.w), form = this.bench.form; this.ending = true;
+    return this.tween('explode', ms, t => {
+      P.forEach(([p, a], i) => { const x = share(p, home ? 1 - t : t); p.own = home ? Math.min(a, x) : Math.max(a, x); p.w = W[i] * (1 - clamp(t * 4, 0, 1)); }); this.moved = true;
+      if (home) { this.spot = spot(form, this.bench.frame, 1 - inOut(t)); this.explode = 1 - t; }
+      if (t === 1) { this.ending = false; this.#noBuild(); this.dispatchEvent(new Event('explode')); }
+    }, t => t);
+  }
+  /** Как лежащая на столе деталь видна с высоты: поворот для рук */
+  facing(yaw, tilt) { return this.#orbit(yaw, tilt); }
+  /** Размеры узла id в сборке, мм, от большего к меньшему */
+  sizes(part, id) {
+    const q = this.bench.frame.quaternion.clone().invert().multiply(part.q), b = new THREE.Box3(), v = V(), own = part.list.filter(m => m.userData.group.id === id);
+    for (const m of own.length ? own : part.list) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyQuaternion(q)); }
+    return b.getSize(v).toArray().sort((a, b) => b - a);
   }
   #orbit(yaw = this.yaw, tilt = this.tilt) { return this.bench?.form === 'tall' ? pose([0, 1, 0], [-1, 0, 0], tilt - 90, 0, yaw) : pose(...FRONT, tilt - 90, 0, yaw); }
   /** Ракурс с поправкой на экран: в вертикальном кадре гитара стоит круче и занимает его целиком */
   at(name) {
     const o = ROOM[name]; if (o) {
-      const list = this.parts.filter(p => !o.zones || o.zones.includes(p.zone)), pts = o.built ? this.meshes.filter(m => m.userData.used).flatMap(({ geometry: { boundingBox: { min: a, max: b } } }) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => V(i & 1 ? a.x : b.x, i & 2 ? a.y : b.y, i & 4 ? a.z : b.z))) : list.flatMap(p => p.pts), b = new THREE.Box3().setFromPoints(pts), at = o.zones || o.built ? b.getCenter(V()).toArray() : [TOP.mid.x, TOP.mid.y, this.bench.frame.position.z];
+      const H = this.spot, list = this.parts.filter(p => !o.zones || o.zones.includes(p.zone)), whole = () => this.meshes.filter(m => m.userData.used).flatMap(({ geometry: { boundingBox: { min: a, max: b } } }) => [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const v = V(i & 1 ? a.x : b.x, i & 2 ? a.y : b.y, i & 4 ? a.z : b.z); return H ? v.applyQuaternion(H.q).add(H.p) : v; }));
+      const pts = o.built ? whole() : list.flatMap(p => p.pts); if (H && !o.zones && !o.built) pts.push(...whole());
+      const b = new THREE.Box3().setFromPoints(pts), at = o.zones || o.built || H ? b.getCenter(V()).toArray() : [TOP.mid.x, TOP.mid.y, this.bench.frame.position.z];
       return { ...o, q: this.#orbit(0, o.tilt), at, pts, fov: WIDE };
     }
     const v = VIEWS[name], tall = clamp((this.free.h / this.free.w - .8) / .3, 0, 1); if (!['hero', 'back'].includes(name) || !tall) return v;
@@ -209,7 +240,7 @@ export class Stage extends EventTarget {
   }
   resize(free) {
     if (free) this.free = free;
-    const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1;
+    const w = this.canvas.clientWidth || 1, h = this.canvas.clientHeight || 1; this.holding.clear();
     this.#sharp(this.dpr); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     this.camera.setViewOffset(w, h, w / 2 - (this.free.x + this.free.w / 2), h / 2 - (this.free.y + this.free.h / 2), w, h);
     if (this.laid) this.#plan();
@@ -228,9 +259,11 @@ export class Stage extends EventTarget {
     if (!this.held && this.spin.lengthSq() > 1e-3) { this.#turn(this.spin.x * dt, this.spin.y * dt, 0); this.spin.multiplyScalar(Math.exp(-dt * 4.5)); busy = true; }
     const f = 1 - Math.exp(-dt * 13);
     if (this.roll.lengthSq() > 1e-7) { const r = reduced.matches ? 1 : f; this.#turn(this.roll.x * r, this.roll.y * r, 0); this.roll.multiplyScalar(1 - r); busy = true; }      // шаг колеса доезжает плавно
+    if (this.holding.step(f)) busy = true;
     if (Math.abs(this.zoomTo / this.zoom - 1) > .001) { const u = this.#unit(); this.zoom *= (this.zoomTo / this.zoom) ** f; if (this.focus && !this.back) this.#keep(this.focus, u); busy = true; } else this.zoom = this.zoomTo;
     if (this.back) { const d = this.home2.distanceTo(this.pan); if (d > .5) { this.pan.lerp(this.home2, f * .6); busy = true; } else this.back = false; }      // отдалили целиком — гитара возвращается на середину
     for (const g of this.parts || []) if (g.drag.distanceToSquared(g.dragTo) > .01) { g.drag.lerp(g.dragTo, reduced.matches ? 1 : f); busy = this.moved = true; } else if (!g.drag.equals(g.dragTo)) { g.drag.copy(g.dragTo); this.moved = true; }
+    if (this.mark?.visible) { this.mark.u.uT.value = reduced.matches ? 0 : now / 1000; busy = true; }
     if (busy) this.#pace(dt, true); this.draw(); if (!busy) this.#pace(dt, false);
     this.last = busy ? now : 0; this.dispatchEvent(new Event('frame'));
     if (busy) this.invalidate();
@@ -245,12 +278,13 @@ export class Stage extends EventTarget {
   #sharp(v) { this.shown = v; this.renderer.setPixelRatio(v); }
   draw() {
     const E = this.frame ? 0 : this.explode, R = this.frame ? 0 : this.room, laid = this.laid && !this.frame, F = this.bench?.frame;
-    if (laid) for (const p of this.parts) put(p, E); else for (const m of this.meshes) if (m.visible) { m.position.copy(m.userData.to).multiplyScalar(smooth(E * 1.45 - m.userData.late)); if (this.laid) m.quaternion.identity(); }
+    if (laid) for (const p of this.parts) put(p, E, this.spot); else for (const m of this.meshes) if (m.visible) { m.position.copy(m.userData.to).multiplyScalar(smooth(E * 1.45 - m.userData.late)); if (this.laid) m.quaternion.identity(); }
     const off = id => { const g = this.groups.get(id), p = laid && g?.meshes.find(m => m.userData.used)?.userData.part; return !g ? 0 : g.hidden ? 1 : p ? clamp(p.t * 5 + p.drag.length() / 130, 0, 1) : clamp(E * 2, 0, 1); };
     const open = shared.uOpen.value = Math.max(off('top'), off('back')), G = shared.uGhost.value = this.ghost, mid = V();
     for (const m of this.meshes) if (m.userData.inner) m.castShadow = open > 0 || G > 0;      // в закрытом корпусе их тени не видны
       else if (m.userData.shell) { m.castShadow = G < .3; m.renderOrder = G ? mid.copy(m.userData.mid).applyQuaternion(m.quaternion).add(m.position).applyQuaternion(this.q).z : 0; }      // прозрачные детали рисуются от дальних к ближним
     this.root.quaternion.copy(this.q); this.rig.position.copy(this.pivot).negate(); this.root.position.set(this.pan.x, this.pan.y, 0);
+    const hand = laid && this.holding.part ? this.holding : null;
     this.camera.position.set(0, 0, this.dist / this.zoom); this.camera.near = Math.max(20, this.dist / this.zoom - 1500); this.camera.far = this.dist / this.zoom + (R ? 7000 : 2500); this.camera.updateProjectionMatrix();
     // тень покрывает только то, что видно: вблизи она остаётся чёткой
     const near = this.dist / this.zoom / 2600 * this.camera.fov / 24, k = clamp(near, .55, 1.15) * (1 + .75 * E);
@@ -258,12 +292,13 @@ export class Stage extends EventTarget {
     if (F) this.#lights(R, F, k);
     shared.uRoom.value = R; shared.uEye.value = this.camera.position.z; shared.uCool.value.set(-640 * k, -140 * k, 260 * k - this.camera.position.z, this.plain ? 0 : 1.15e5 * k * k * (1 - R));
     shared.uPx.value = 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / (this.frame?.h || this.canvas.clientHeight * this.shown);
+    if (hand) { hand.place(); if (this.moved) hand.dirty = true; if (hand.was !== hand.h) { this.moved = true; if (hand.h === 1) hand.dirty = true; } hand.was = hand.h; }      // тень на столе уходит вместе с деталью
     this.root.updateMatrixWorld(); if (R && this.moved) { this.moved = false; this.bench.shade(this.scene, this.meshes); }
-    this.renderer.render(this.scene, this.camera);
+    if (hand) hand.draw(); else this.renderer.render(this.scene, this.camera);
   }
   /** Студийный свет сменяется лампой над верстаком. Она стоит на месте относительно стола, поэтому тени при вращении не бегут */
   #lights(R, F, k) {
-    const s = this.scene, key = this.key, e = 1 - R; F.visible = R > 0; this.bench.uniforms.uRoom.value = R;
+    const s = this.scene, key = this.key, e = 1 - R; F.visible = R > 0; this.bench.uniforms.uRoom.value = R; this.renderer.getDrawingBufferSize(this.bench.uniforms.uView.value);
     this.rim.intensity = e; this.warm.intensity = .9 * e; this.sky.intensity = lerp(.32, .4, R); this.sky.color.set('#c9d6ff').lerp(DAWN, R); key.intensity = lerp(3.9, 5.4, R); key.color.set('#fff1df').lerp(AMBER, R); key.penumbra = 1;
     const dark = R > .5, dip = Math.abs(R * 2 - 1); s.environment = dark ? this.bench.env : this.studio; s.environmentIntensity = this.plain ? 1.35 : (dark ? .8 : .62) * lerp(.35, 1, dip); s.environmentRotation.set(0, 0, 0); this.renderer.toneMappingExposure = lerp(1, 1.12, R); if (!R) { key.target.position.set(40, 60, 0); return; }
     if (dark) { s.environmentRotation.setFromQuaternion(this.q.clone().multiply(F.quaternion)); }
@@ -305,17 +340,17 @@ export class Stage extends EventTarget {
   // ---------- мышь, пальцы, клавиши ----------
   pick(e) {
     const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
-    this.ray.setFromCamera(p, this.camera); const hits = this.ray.intersectObjects(this.meshes.filter(m => m.visible), false);
-    const hit = (this.ghost > .3 && this.mode === 'shop' && hits.find(h => !h.object.userData.shell)) || hits[0];      // в мастерской сквозь прозрачный корпус можно взять то, что внутри
+    this.ray.setFromCamera(p, this.camera); const hits = this.ray.intersectObjects((this.holding.part?.list || this.meshes).filter(m => m.visible), false);
+    const hit = hits[0];
     if (!hit) return; const o = hit.object, at = this.#strings(e), n = at && Math.round(at.u), free = at && at.ray <= hit.distance + 3;      // перед струнами ничего нет
     const string = free && n > 0 && n < 7 && Math.abs(at.u - n) < .3 ? { n, x: at.x } : null;
     return { group: o.userData.group, part: o.userData.part, point: hit.point, string, strings: free ? at : null };
   }
   /** Где указатель пересекает плоскость струн: u — номер струны с долями, x — место вдоль неё. Сзади и у разобранной гитары струн нет */
   #strings(e) {
-    if (this.laid || this.explode > .02 || this.groups.get('strings')?.hidden) return null;
+    const H = this.spot; if (!(this.laid ? this.build?.done && !this.ending : this.explode < .02) || this.groups.get('strings')?.hidden) return null;
     const c = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - c.left) / c.width * 2 - 1, 1 - (e.clientY - c.top) / c.height * 2), this.camera);
-    const o = this.rig.worldToLocal(this.ray.ray.origin.clone()), d = this.ray.ray.direction.clone().applyQuaternion(this.q.clone().invert()), [z, k] = STRINGS;
+    const o = this.rig.worldToLocal(this.ray.ray.origin.clone()), d = this.ray.ray.direction.clone().applyQuaternion(this.q.clone().invert()), [z, k] = STRINGS; if (H) { const r = H.q.clone().invert(); o.sub(H.p).applyQuaternion(r); d.applyQuaternion(r); }
     const t = (z + k * o.x - o.z) / (d.z - k * d.x); if (d.z > -.15 || t < 0) return null;
     const x = o.x + d.x * t, y = o.y + d.y * t, half = 18.3 + 9.3 * x / 645; return x > 0 && x < 640 ? { u: 3.5 - 2.5 * y / half, x, y, ray: t, gap: half / 2.5 / this.#unit() } : null;      // gap — точек экрана между струнами
   }
@@ -328,15 +363,18 @@ export class Stage extends EventTarget {
     s.at = b;
   }
   glow(...ids) { const s = ids.filter(Boolean).join(); if (s === this.lit) return; this.lit = s; for (const m of this.meshes) { const l = m.userData.look; m.material = ids.includes(m.userData.group.id) ? l.hot : l.base; } this.invalidate(); }
-  hover(id) { if (id !== this.over) { this.over = id; this.glow(id, this.selected); this.dispatchEvent(new CustomEvent('hover', { detail: id })); } }
-  select(id) { this.selected = id; this.glow(id, this.over); this.dispatchEvent(new CustomEvent('select', { detail: id })); }
+  /** Что подсвечено: под указателем, выбранное и, при сборке, следующая деталь */
+  #shine() { const n = this.build && !this.ending && !this.mark.visible && this.build.next; this.glow(...new Set([this.over, this.selected, ...(n ? n.lead : [])])); }
+  hover(id) { if (id !== this.over) { this.over = id; this.#shine(); this.dispatchEvent(new CustomEvent('hover', { detail: id })); } }
+  select(id) { this.selected = id; this.#shine(); this.dispatchEvent(new CustomEvent('select', { detail: id })); }
 
   #turn(ax, ay, az) {
+    if (this.holding.part) return this.holding.turn(ax, ay, az);
     // верстак вращается только вокруг вертикали и наклоняется к зрителю: стол не переворачивается
     if (this.laid && !this.leaving) { this.yaw += (ax + az) / D2R; this.tilt = clamp(this.tilt + ay / D2R, 13, 89.5); this.q.copy(this.#orbit()); return; }
     const t = (a, v) => v && this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(a, v)); t(Y, ax); t(X, ay); t(Z, az); this.q.normalize(); }
   #level() { const n = Z.clone().applyQuaternion(this.q), r = this.#orbit(0, 90).invert().premultiply(this.q), x = X.clone().applyQuaternion(r); this.tilt = clamp(Math.asin(clamp(n.z, -1, 1)) / D2R, 13, 89.5); if (Math.hypot(x.x, x.y) > .05 && n.y > -.2) this.yaw = Math.atan2(x.y / Math.max(.15, n.z), x.x) / D2R; }
-  #stop() { if (this.tweens.has('view')) { this.tweens.get('view').done(); this.tweens.delete('view'); if (this.laid && !this.leaving) this.#level(); } this.turned = true; this.dispatchEvent(new Event('touch')); }
+  #stop() { if (this.holding.part) return; if (this.tweens.has('view')) { this.tweens.get('view').done(); this.tweens.delete('view'); if (this.laid && !this.leaving) this.#level(); } this.turned = true; this.dispatchEvent(new Event('touch')); }
   #unit() { return 2 * Math.tan(this.camera.fov * D2R / 2) * this.dist / this.zoom / this.canvas.clientHeight; }      // мм в пикселе
   /** k — во сколько раз ближе, at — точка экрана от середины, которая остаётся на месте */
   #zoomBy(k, at = null) {
@@ -363,6 +401,25 @@ export class Stage extends EventTarget {
     const p = o.addScaledVector(d, t); return Math.hypot(p.x - TOP.mid.x, p.y) < 1700 ? p : null;
   }
   #from(e) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left - this.free.x - this.free.w / 2, y: e.clientY - r.top - this.free.y - this.free.h / 2 }; }      // от середины свободного места: туда смотрит камера
+  /** Точка экрана от середины того места, где держат деталь */
+  #inHand(p) { const a = this.holding.free, b = this.free; return new THREE.Vector2(p.x + b.x + b.w / 2 - a.x - a.w / 2, p.y + b.y + b.h / 2 - a.y - a.h / 2); }
+  /** Коротко подсветить узел */
+  flash(id) { this.glow(id); clearTimeout(this.flashT); this.flashT = setTimeout(() => this.holding.part && this.glow(), 650); }
+  /** Сборка: деталь летит за указателем над столом, разворачивается так, как встанет, и у своего места садится */
+  #carry(g, e, moved) {
+    const p = g.part, H = this.spot, touch = e.pointerType !== 'mouse', w = this.build.of(p), home = p.c0.clone().applyQuaternion(H.q).add(H.p), free = p.free, top = home.z - this.bench.frame.position.z + 55;
+    if (!g.fly) {
+      g.fly = true; g.ready = this.build.ready(w); this.canvas.classList.add('grabbing'); p.from = 1; p.dragTo.set(0, 0, 0); free.q.copy(H.q); free.c.copy(p.c0).applyQuaternion(p.list[0].quaternion).add(p.list[0].position);
+      const at = this.#floor({ clientX: g.x, clientY: g.y }, g.up); g.off = at ? free.c.clone().sub(at).setZ(0) : V(0, 0, 0); const a = p.w; this.tween('free' + p.list[0].name, 300, t => { p.w = lerp(a, 1, t); this.moved = true; });
+      if (g.ready) { this.mark.show(p, H); this.#shine(); } else this.dispatchEvent(new CustomEvent('early', { detail: w }));
+    }
+    const k = clamp(1 - moved / 140, 0, 1), q = { clientX: e.clientX, clientY: e.clientY - (touch ? 44 * (1 - k) : 0) }, near = (at, r) => 1 - clamp(Math.hypot(at.x - home.x, at.y - home.y) / r, 0, 1);
+    let at = this.#floor(q, top); if (!at) return; const up = top + 70 * (1 - near(at, 320)); at = this.#floor(q, up) || at;      // вдали от места деталь выше, чтобы не задевать лежащее
+    free.c.copy(at).addScaledVector(g.off, k); this.moved = true; if (!g.ready || moved < 30) return;
+    const a = this.project(free.c.toArray(), [0, 0, 1]), b = this.project([home.x, home.y, at.z], [0, 0, 1]);
+    if (Math.hypot(a.x - b.x, a.y - b.y) < (touch ? 30 : 24) || Math.hypot(free.c.x - home.x, free.c.y - home.y) < 26) { g.fly = false; g.spent = true; this.canvas.classList.remove('grabbing'); this.mark.hide(); this.tweens.delete('free' + p.list[0].name); this.build.put(p, true); this.#shine(); }
+  }
+  #return(p) { const a = p.w; this.tween('free' + p.list[0].name, 420, t => { p.w = lerp(a, 0, t); this.moved = true; }); }
   #calm() { return clamp(Math.sqrt(this.#unit() * this.free.h / 850), .35, 1); }      // вблизи вращение медленнее
   #input() {
     const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null, turning = false, twist = 0, strum = null;
@@ -370,19 +427,24 @@ export class Stage extends EventTarget {
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointerdown', e => {
       c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.held = true; this.spin.set(0, 0, 0); this.roll.set(0, 0); this.back = false; this.zoomTo = this.zoom; prev = null; turning = false; twist = 0;
-      if (P.size > 1) { moved = 99; grab = strum = null; return; }
+      if (P.size > 1) { if (grab?.fly) cancel(); moved = 99; grab = strum = null; return; }
+      if (this.holding.part) { moved = 0; grab = strum = null; pan = e.pointerType === 'mouse' && (e.button === 2 || e.shiftKey); return; }
       moved = 0; pan = e.pointerType === 'mouse' && e.button === 0 && !e.shiftKey; const hit = e.button === 0 && !e.shiftKey && this.pick(e);
       // начали на струнах или рядом с ними: поперёк — играем, вдоль — гитара двигается как обычно
-      const s = this.mode !== 'shop' && e.button === 0 && !e.shiftKey && (hit ? hit.strings : this.#strings(e)), edge = s && (e.pointerType === 'mouse' ? 12 : 16) / s.gap;
+      const s = (this.mode !== 'shop' || this.build?.done) && e.button === 0 && !e.shiftKey && (hit ? hit.strings : this.#strings(e)), edge = s && (e.pointerType === 'mouse' ? 12 : 16) / s.gap;
       strum = s && s.u > 1 - edge && s.u < 6 + edge ? { at: s, from: s, t: e.timeStamp, side: [0, 1, 2, 3, 4, 5, 6].map(n => Math.sign(s.u - n) || 1) } : null; if (strum) this.dispatchEvent(new CustomEvent('near', { detail: s.x }));
-      grab = this.mode === 'shop' && this.laid && !this.leaving && hit ? { g: hit.group, part: hit.part, up: this.rig.worldToLocal(hit.point.clone()).z - this.bench.frame.position.z, x: e.clientX, y: e.clientY } : null;
+      grab = this.mode === 'shop' && this.laid && !this.leaving && !this.ending && hit && hit.part.own !== 0 ? { g: hit.group, part: hit.part, up: this.rig.worldToLocal(hit.point.clone()).z - this.bench.frame.position.z, x: e.clientX, y: e.clientY } : null;
     });
     c.addEventListener('pointermove', e => {
       const p = P.get(e.pointerId);
-      if (!p) { if (e.pointerType === 'mouse' && !this.wait) { this.wait = true; requestAnimationFrame(() => { this.wait = false; if (!P.size && !this.tweens.size) this.hover(this.pick(e)?.group.id); }); } return; }
+      if (!p) { if (e.pointerType === 'mouse' && !this.wait) { this.wait = true; requestAnimationFrame(() => { this.wait = false; if (!P.size && !this.tweens.size && !this.holding.part) this.hover(this.pick(e)?.group.id); }); } return; }
       const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
       if (P.size === 2) {
         const [a, b] = [...P.values()], n = { ...this.#from({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }), d: Math.hypot(a.x - b.x, a.y - b.y), a: Math.atan2(b.y - a.y, b.x - a.x) };
+        if (this.holding.part) {
+          if (prev) { this.holding.move(n.x - prev.x, n.y - prev.y); this.holding.pinch(n.d / prev.d, this.#inHand(n)); let t = prev.a - n.a; if (Math.abs(t) > 3) t = 0; if (Math.abs(twist) < .22) twist += t; else this.holding.turn(0, 0, t); }
+          prev = n; this.invalidate(); return;
+        }
         if (prev) {
           this.#stop(); const u = this.#unit(); this.zoomTo = this.zoom = clamp(this.zoom * n.d / prev.d, this.laid ? .72 : .45, 14); this.#keep(n, u, prev);
           let t = prev.a - n.a; if (Math.abs(t) > 3) t = 0; if (Math.abs(twist) < .22) twist += t; else this.#turn(0, 0, t);      // лёгкий перекос пальцев при щипке гитару не закручивает
@@ -399,6 +461,13 @@ export class Stage extends EventTarget {
         }
         strum = null;
       }
+      if (this.holding.part) {
+        // деталь в руках: левая кнопка или палец вращают её в любую сторону, правая кнопка двигает
+        c.classList.add('grabbing'); if (pan) this.holding.move(dx, dy); else { const k = e.pointerType === 'mouse' ? .0062 : .0075, s = Math.max(8, e.timeStamp - (p.t || 0)) / 1000; this.holding.turn(dx * k, dy * k, 0); if (s < .1) this.spin.lerp(V(dx * k / s, dy * k / s, 0), .35); }
+        p.t = e.timeStamp; this.invalidate(); return;
+      }
+      if (grab?.spent) return;
+      if (grab && this.build) { this.#carry(grab, e, moved); this.invalidate(); return; }
       if (grab) {
         const p = grab.part, B = this.bench;
         if (!grab.on) {
@@ -419,14 +488,18 @@ export class Stage extends EventTarget {
       }
       this.invalidate();
     });
+    const cancel = () => { if (grab?.fly) { this.#return(grab.part); this.mark.hide(); this.#shine(); } grab = null; };
     const up = e => {
       const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); prev = null; c.classList.remove('grabbing', 'strumming'); const played = strum?.on; strum = null;
       if (P.size) return; this.held = false;
       if (e.timeStamp - (p.t || 0) > 60 || pan || reduced.matches) this.spin.set(0, 0, 0); this.spin.clampLength(0, 2.6);
-      if (grab?.on) { const p = grab.part, d = p.dragTo; if (grab.at && grab.z !== undefined) d.z = grab.from.z + grab.z; if (Math.hypot(d.x, d.y) < 9) d.set(0, 0, 0); this.dispatchEvent(new Event('moved')); }      // почти на месте — встаёт на место
+      if (grab?.fly || grab?.spent) cancel(); else if (grab?.on) { const p = grab.part, d = p.dragTo; if (grab.at && grab.z !== undefined) d.z = grab.from.z + grab.z; if (Math.hypot(d.x, d.y) < 9) d.set(0, 0, 0); this.dispatchEvent(new Event('moved')); }      // почти на месте — встаёт на место
+      else if (this.holding.part) {
+        if (moved < 5 && e.type === 'pointerup') { this.spin.set(0, 0, 0); const hit = this.pick(e); if (!hit) this.dispatchEvent(new Event('away')); else if (hit.group.id !== this.holding.gid) { this.holding.gid = hit.group.id; this.flash(hit.group.id); this.dispatchEvent(new Event('hand')); } }
+      }
       else if (!played && moved < 5 && e.type === 'pointerup') {
-        const at = this.pick(e), id = at?.group.id || null, twice = id && id === tapId && e.timeStamp - tapT < 350; tapId = id; tapT = e.timeStamp; if (twice && at.part) at.part.dragTo.set(0, 0, 0);
-        if (at?.string && this.mode === 'config') this.dispatchEvent(new CustomEvent('string', { detail: at.string })); else
+        const at = this.pick(e), id = at?.group.id || null, twice = this.mode === 'config' && id && id === tapId && e.timeStamp - tapT < 350; tapId = id; tapT = e.timeStamp; this.tapped = at?.part;
+        if (at?.string && (this.mode === 'config' || this.build?.done)) this.dispatchEvent(new CustomEvent('string', { detail: at.string })); else
         this.dispatchEvent(new CustomEvent(twice ? 'twice' : 'tap', { detail: id }));
       }
       grab = null; this.invalidate();
@@ -435,16 +508,17 @@ export class Stage extends EventTarget {
     // Прокрутка приближает, левая кнопка двигает, нажатое колесо и правая кнопка вращают. На трекпаде вращает прокрутка с Cmd
     c.addEventListener('wheel', e => {
       e.preventDefault(); const d = v => clamp(v * (e.deltaMode ? 16 : 1), -80, 80), fresh = e.timeStamp - wheelT > 300; wheelT = e.timeStamp;
+      if (this.holding.part) { if (e.metaKey) { this.roll.x -= d(e.deltaX) * .004; this.roll.y -= d(e.deltaY) * .004; this.invalidate(); } else this.holding.zoomBy(Math.exp(-d(e.deltaY) * (e.ctrlKey ? .01 : .0018)), this.#inHand(this.#from(e))); return; }
       if (!e.metaKey) { if (fresh && e.deltaY < 0) this.#anchor([e], true); return this.#zoomBy(Math.exp(-d(e.deltaY) * (e.ctrlKey ? .01 : .0014)), this.#from(e)); }
       if (fresh) this.#anchor([e, center()]); const k = .0028 * this.#calm(); this.#stop(); this.spin.set(0, 0, 0); this.roll.x -= d(e.deltaX) * k; this.roll.y -= d(e.deltaY) * k; this.invalidate();
     }, { passive: false });
     c.addEventListener('mousedown', e => e.button === 1 && e.preventDefault());      // иначе Windows включает автопрокрутку
     let gs = 1, wheelT = -1e9;      // щипок на трекпаде в Safari
-    c.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; if (!P.size) this.#anchor([e], true); });
-    c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; this.#zoomBy(e.scale / gs, this.#from(e)); gs = e.scale; });
+    c.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; if (!P.size && !this.holding.part) this.#anchor([e], true); });
+    c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; if (this.holding.part) this.holding.pinch(e.scale / gs, this.#inHand(this.#from(e))), this.invalidate(); else this.#zoomBy(e.scale / gs, this.#from(e)); gs = e.scale; });
     c.addEventListener('keydown', e => {
       const a = .1, m = { ArrowLeft: [-a, 0], ArrowRight: [a, 0], ArrowUp: [0, -a], ArrowDown: [0, a] }[e.key];
-      if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if (this.mode !== 'shop' && !e.metaKey && !e.ctrlKey && e.key >= '1' && e.key <= '6') { if (!e.repeat) this.dispatchEvent(new CustomEvent('string', { detail: { n: +e.key, x: 560 } })); } else if (e.key === '+' || e.key === '=') this.#zoomBy(1.2); else if (e.key === '-') this.#zoomBy(1 / 1.2); else return; e.preventDefault();
+      if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if ((this.mode !== 'shop' || this.build?.done) && !e.metaKey && !e.ctrlKey && e.key >= '1' && e.key <= '6') { if (!e.repeat) this.dispatchEvent(new CustomEvent('string', { detail: { n: +e.key, x: 560 } })); } else if ('+=-'.includes(e.key)) { const k = e.key === '-' ? 1 / 1.2 : 1.2; if (this.holding.part) this.holding.zoomBy(k, null); else this.#zoomBy(k); } else return; e.preventDefault();
     });
   }
 }

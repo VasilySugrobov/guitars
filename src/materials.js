@@ -213,7 +213,7 @@ export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 
           #endif
           outgoingLight*=shade();
           float rim=1.-abs(dot(nonPerturbedNormal,normalize(vViewPosition)));
-          if(uGlow>0.)outgoingLight+=mix(vec3(.10,.36,1.)*(.035+1.3*rim*rim),vec3(1.,.74,.42)*(.05+.9*rim*rim),uRoom)*uGlow;
+          if(uGlow>0.)outgoingLight+=mix(vec3(.10,.36,1.)*(.035+1.3*rim*rim),vec3(1.,.74,.42)*(.05+.8*rim*rim*rim*rim),uRoom)*uGlow;
           #ifndef OPAQUE
             diffuseColor.a=mix(1.,${shell.toFixed(2)}+.5*rim*rim*rim,min(1.,uGhost/.8))*(1.-smoothstep(.8,1.,uGhost));      // к краям плотнее, поэтому форма читается; в конце хода оболочка исчезает
           #endif

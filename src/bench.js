@@ -1,4 +1,4 @@
-// Мастерская: верстак, на котором разложены детали, и стена за ним.
+// Мастерская: верстак, на котором разложены детали, и тёмный фон за ним.
 // Кадр верстака: u вправо, w от зрителя, z вверх, ноль в середине столешницы. Единицы — миллиметры.
 import * as THREE from 'three';
 import { baseName } from './catalog.js';
@@ -7,12 +7,14 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, clamp = 
 const smooth = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
 const num = n => +(n.match(/\d+/)?.[0] || 1), row = (u, w, du, dw = 0, cols = 99) => i => [u + du * (i % cols), w + dw * Math.floor(i / cols)];
 
-export const TOP = { w: 2900, d: 2160, near: { wide: -260, tall: -120 }, mid: V(345, 0, 0) };      // столешница; mid — точка модели над нулём раскладки, near — насколько столешница сдвинута к зрителю
+export const TOP = { w: 3400, d: 3000, near: { wide: -340, tall: -260 }, mid: V(345, 0, 0) };      // столешница; mid — точка модели над нулём раскладки, near — насколько столешница сдвинута к зрителю
 // Места на верстаке: широкий экран и телефон, где верстак стоит к зрителю торцом
 const ZONES = {
-  wide: { topb: [-425, 455], sides: [0, 455], backb: [425, 455], top: [-425, -65], back: [0, -65], loops: [432, -65], long: [-315, -490], small: [345, -506] },
-  tall: { sides: [-212, 830], backb: [212, 830], topb: [-212, 310], loops: [218, 310], top: [-212, -210], back: [212, -210], long: [-10, -640], small: [0, -1010] },
+  wide: { topb: [-645, 455], sides: [-215, 455], backb: [215, 455], liningt: [645, 482], top: [-645, -65], back: [-215, -65], liningb: [215, -65], loops: [652, -78], long: [-315, -490], small: [345, -506] },
+  tall: { topb: [-418, 830], sides: [0, 830], backb: [418, 830], liningt: [-418, 310], loops: [6, 310], liningb: [418, 310], top: [-212, -210], back: [212, -210], long: [-10, -640], small: [0, -1010] },
 };
+// Где на верстаке собирают гитару своими руками: середина собранной гитары. Она лежит вдоль переднего края, головой вправо
+const SPOT = { wide: [0, -925], tall: [0, -1400] }, MIDDLE = V(365, 0, 0);
 // Порядок строк — порядок, в котором гитару разбирают: [шаблон имени, место, от середины места, поворот: x, y, затем в плоскости стола, на какой высоте лежит, по каким частям делится]
 const LAY = [
   [/^(String|Wrap)/, 'long', i => [24, -148 - i * 8], [90, 0, 0], 0, n => 's' + num(n)],
@@ -41,13 +43,15 @@ const LAY = [
   [/^PurfTop/, 'loops', [12, -18], [0, 0, 90], 9],
   [/^Top$/, 'top', [0, 0], [0, 0, 90]],
   [/^BridgePlate/, 'small', [0, 138], [0, 0, 90]],
-  [/^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad|LiningTop)/, 'topb', [0, 0], [180, 0, 90]],
+  [/^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad)/, 'topb', [0, 0], [180, 0, 90]],
+  [/^LiningTop/, 'liningt', [0, 0], [0, 0, 90]],
   [/^EndPin/, 'small', [18, -88], [0, 0, 20]],
   [/^End(Graft|Lines)/, 'small', [30, -142], [0, 90, 0]],
   [/^NeckBlock/, 'sides', [-58, 30], [0, 0, 90], 0, n => n],
   [/^TailBlock/, 'sides', [62, 10], [0, 90, 20], 0, n => n],
   [/^Side(s$|Brace)/, 'sides', [0, 0], [0, 0, 90]],
-  [/^(Lining|BackBrace|BackStrip$)/, 'backb', [0, 0], [0, 0, 90]],
+  [/^LiningBack/, 'liningb', [0, 0], [0, 0, 90]],
+  [/^Back(Brace|Strip$)/, 'backb', [0, 0], [0, 0, 90]],
   [/^BindBack/, 'loops', [18, 14], [0, 0, 90], 18],
   [/^PurfBack/, 'loops', [-4, 26], [0, 0, 90], 40],
   [/^Back/, 'back', [0, 0], [180, 0, 90]],
@@ -66,39 +70,51 @@ export function plan(meshes, form, frame) {
     for (const m of list) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyQuaternion(see)); }
     const s = b.getSize(V()), c0 = b.getCenter(V()).applyQuaternion(see.clone().invert()), c = V(zu + u, zw + w, h + s.z / 2), pts = [];
     for (let k = 0; k < 8; k++) pts.push(V(c.x + (k & 1 ? .5 : -.5) * s.x, c.y + (k & 2 ? .5 : -.5) * s.y, c.z + (k & 4 ? .5 : -.5) * s.z).applyMatrix4(frame.matrix));
-    const a = { list, zone, q, c0, c1: c.applyMatrix4(frame.matrix), pts, late: clamp(i / (LAY.length - 2) + Math.min(j, 20) * .002, 0, 1) * (1 - SPAN), drag: V(0, 0, 0), dragTo: V(0, 0, 0), from: 0 };
+    const turnBack = q.clone().invert().multiply(frame.quaternion), half = [0, 1, 2, 3, 4, 5, 6, 7].map(k => V(k & 1 ? .5 : -.5, k & 2 ? .5 : -.5, k & 4 ? .5 : -.5).multiply(s).applyQuaternion(turnBack));      // углы детали от её середины, в осях модели
+    const a = { list, zone, q, c0, half, c1: c.applyMatrix4(frame.matrix), pts, w: 0, free: { q: new THREE.Quaternion(), c: V(0, 0, 0) }, late: clamp(i / (LAY.length - 2) + Math.min(j, 20) * .002, 0, 1) * (1 - SPAN), drag: V(0, 0, 0), dragTo: V(0, 0, 0), from: 0 };
     for (const m of list) m.userData.part = a; return a;
   });
 }
-const I = new THREE.Quaternion(), R = new THREE.Quaternion(), C = V(), T = V();
-/** Поставить сборку туда, где она находится при ходе E: сначала вверх, потом вбок с поворотом, потом вниз на стол */
-export function put(a, E) {
-  const t = clamp((E - a.late) / SPAN, 0, 1), s = smooth((t - .14) / .72); a.t = t;
-  R.slerpQuaternions(I, a.q, s); C.lerpVectors(a.c0, a.c1, s); C.z = a.c0.z + (a.c1.z - a.c0.z) * smooth((t - .4) / .6) + 190 * smooth(t / .4) * (1 - smooth((t - .52) / .48));
-  C.addScaledVector(a.drag, clamp(1 - Math.abs(E - a.from) / .12, 0, 1)); T.copy(a.c0).applyQuaternion(R); C.sub(T);      // сдвинутая деталь при сборке и разборке возвращается на свой путь
+const I = new THREE.Quaternion(), R = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), C = V(), C0 = V(), T = V();
+/** Место сборки на переднем крае. k: 0 — гитара там, где обычно, 1 — на месте сборки. -> поворот q и сдвиг p гитары */
+export function spot(form, frame, k) {
+  const q = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), (frame.rotation.z - Math.PI) * k), to = V(...SPOT[form], 0).applyMatrix4(frame.matrix).setZ(0);
+  return { k, q, p: MIDDLE.clone().lerp(to, k).sub(MIDDLE.clone().applyQuaternion(q)) };
+}
+/** Ход E, при котором сборка a прошла долю t своего пути, и наоборот */
+export const share = (a, E) => clamp((E - a.late) / SPAN, 0, 1);
+/** Поставить сборку туда, где она находится при ходе E: сначала вверх, потом вбок с поворотом, потом вниз на стол.
+ *  При сборке руками ход у каждой детали свой (own), гитара стоит на месте H, а взятая деталь летит за указателем (free, w) */
+export function put(a, E, H) {
+  const t = a.own ?? share(a, E), s = smooth((t - .14) / .72), z0 = a.c0.z; a.t = Math.max(t, a.w);
+  C0.copy(a.c0); Q0.copy(I); if (H) { Q0.copy(H.q); C0.applyQuaternion(H.q).add(H.p); }
+  R.slerpQuaternions(Q0, a.q, s); C.lerpVectors(C0, a.c1, s); C.z = z0 + (a.c1.z - z0) * smooth((t - .4) / .6) + 190 * smooth(t / .4) * (1 - smooth((t - .52) / .48));
+  C.addScaledVector(a.drag, a.own !== undefined ? s : clamp(1 - Math.abs(E - a.from) / .12, 0, 1)); if (a.w > 0) { R.slerp(a.free.q, a.w); C.lerp(a.free.c, a.w); } T.copy(a.c0).applyQuaternion(R); C.sub(T);      // сдвинутая деталь при сборке и разборке возвращается на свой путь
   for (const m of a.list) { m.quaternion.copy(R); m.position.copy(C); }
 }
 
-/** Свет мастерской, который отражается в лаке и металле: лампа над столом, окно слева, тёмные стены. Оси кадра верстака */
+/** Свет мастерской, который отражается в лаке и металле: лампа над столом, окно слева, темнота вокруг. Оси кадра верстака */
 function roomLight(renderer) {
-  const s = new THREE.Scene(); s.background = new THREE.Color(.075, .066, .052);
+  const s = new THREE.Scene(); s.background = new THREE.Color(.05, .047, .043);
   const panel = (c, k, w, h, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.up.set(0, 0, 1); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };
-  panel('#ffe3bd', 9, 4.2, 2.2, [1.5, 3.2, 8.5]); panel('#e9f0ff', 3.4, 4.5, 5, [-9, 1, 4.5]); panel('#ffdcb0', 1.5, 9, 6, [3, -8, 7]); panel('#7d8a63', .5, 16, 5, [0, 9.5, 2]); panel('#6b4630', .55, 18, 18, [0, 0, -5]);
+  panel('#ffe3bd', 9, 4.2, 2.2, [1.5, 3.2, 8.5]); panel('#e9f0ff', 3.4, 4.5, 5, [-9, 1, 4.5]); panel('#ffdcb0', 1.5, 9, 6, [3, -8, 7]); panel('#8a7a68', .3, 16, 5, [0, 9.5, 2]); panel('#4a3628', .4, 18, 18, [0, 0, -5]);
   const g = new THREE.PMREMGenerator(renderer), t = g.fromScene(s, .04).texture; g.dispose(); return t;
 }
 
-const GRID = [512, 320];
+const GRID = [512, 452];
+/** Цвет фона в точке экрана p, 0…1. Второе число — место для мелкой ряби, которая не даёт плавному переходу идти ступенями */
+export const GLOW = `vec3 glow(vec2 p,vec2 n){float r=fract(sin(dot(n,vec2(12.9898,78.233)))*43758.5453);return (mix(vec3(36.,31.,26.),vec3(2.),smoothstep(0.,.72,distance(p,vec2(.5))))+r-.5)/255.;}
+`;
 export class Bench {
   constructor(renderer) {
-    this.renderer = renderer; const F = this.frame = new THREE.Group(); F.visible = false; this.uniforms = { uRoom: { value: 0 }, uShade: { value: null }, uWood: { value: null }, uWoodN: { value: null }, uWall: { value: null } };
-    this.ready = Promise.all([['top', 1], ['top-n', 0], ['wall', 1]].map(([n, srgb]) => new THREE.TextureLoader().loadAsync(`assets/bench/${n}.webp`).then(t => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }))).then(([a, b, c]) => { c.wrapT = THREE.ClampToEdgeWrapping; c.generateMipmaps = false; c.minFilter = THREE.LinearFilter;      // снимок и так размыт, а с уменьшенными копиями на стыке круга виден шов
-      Object.assign(this.uniforms.uWood, { value: a }); this.uniforms.uWoodN.value = b; this.uniforms.uWall.value = c; this.env = roomLight(renderer); });
+    this.renderer = renderer; const F = this.frame = new THREE.Group(); F.visible = false; this.uniforms = { uRoom: { value: 0 }, uShade: { value: null }, uWood: { value: null }, uWoodN: { value: null }, uView: { value: new THREE.Vector2(1, 1) } };
+    this.ready = Promise.all([['top', 1], ['top-n', 0]].map(([n, srgb]) => new THREE.TextureLoader().loadAsync(`assets/bench/${n}.webp`).then(t => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }))).then(([a, b]) => { this.uniforms.uWood.value = a; this.uniforms.uWoodN.value = b; this.env = roomLight(renderer); });
     // взгляд сверху: по нему считается, на что ложится деталь и где под ней тень
     const cam = this.cam = new THREE.OrthographicCamera(-TOP.w / 2, TOP.w / 2, TOP.d / 2, -TOP.d / 2, 1, 1100); cam.position.z = 1000; cam.layers.set(2); F.add(cam);
     const rt = o => new THREE.WebGLRenderTarget(...GRID, o); this.map = rt({ minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.soft = rt({ minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true }); this.uniforms.uShade.value = this.soft.texture;
     const pass = (low, out) => new THREE.ShaderMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending, vertexShader: `varying float h;void main(){vec4 p=modelViewMatrix*vec4(position,1.);h=1000.+p.z;gl_Position=projectionMatrix*p;${low ? 'gl_Position.z=-gl_Position.z;' : ''}}`, fragmentShader: `varying float h;void main(){${out}}` });
     const pack = 'float v=clamp((h+20.)/400.,0.,.9999)*255.;gl_FragColor=vec4(floor(v)/255.,fract(v),0.,1.);'; this.high = pass(false, pack); this.low = pass(true, pack); this.near = pass(true, 'gl_FragColor=vec4(exp(-max(h,0.)/24.));');
-    this.#top(); this.#wall();
+    this.#top(); this.#back();
   }
   #top() {
     const g = new THREE.PlaneGeometry(TOP.w, TOP.d), m = new THREE.MeshStandardMaterial({ color: '#fff', roughness: .62, transparent: true }), U = this.uniforms;
@@ -112,37 +128,27 @@ export class Bench {
           // столешница склеена из досок: у каждой своё место на снимке и чуть свой тон
           float i=floor(vB.y/P),y=vB.y-i*P,px=fwidth(vB.y),d=min(y,P-y);gW=vec2(vB.x/1150.+h1(i)*3.,vB.y/1150.+h1(i+40.)*3.);
           gFar=smoothstep(560.,${TOP.d / 2}.,abs(vB.y))+smoothstep(900.,${TOP.w / 2}.,abs(vB.x));      // к краям стола резкость уходит, как на снимке
-          vec3 c=texture2D(uWood,gW,gFar*4.).rgb;c=mix(vec3(dot(c,vec3(.3,.55,.15))),c,.7)*vec3(1.12,1.1,1.14)*mix(.8,1.2,h1(i+7.));
+          vec3 c=texture2D(uWood,gW,gFar*4.).rgb;c=mix(vec3(dot(c,vec3(.3,.55,.15))),c,.7)*vec3(.47,.45,.455)*mix(.82,1.18,h1(i+7.));
           gSeam=1.-smoothstep(.5,1.6+px,d);c*=1.-.72*gSeam/(1.+px*.5);
           vec2 q=vB/vec2(${TOP.w}.,${TOP.d}.)+.5;float a=textureLod(uShade,q,1.).a*.3+textureLod(uShade,q,2.5).a*.4+textureLod(uShade,q,4.).a*.5;
           diffuseColor.rgb=c*(1.-.78*min(1.,a));`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=roughness+.16*(.5-dot(diffuseColor.rgb,vec3(1.)));')
         .replace('#include <normal_fragment_maps>', 'vec3 nw=texture2D(uWoodN,gW,gFar*4.).xyz*2.-1.;normal=normalize(normal+normalMatrix*vec3(nw.xy*.55*(1.-min(1.,gFar)),0.));')
-        .replace('#include <opaque_fragment>', `vec2 e=vec2(${TOP.w / 2}.,${TOP.d / 2}.)-abs(vB);diffuseColor.a=uRoom*smoothstep(0.,34.,min(e.x,e.y));
+        .replace('#include <opaque_fragment>', `vec2 e=vec2(${TOP.w / 2}.,${TOP.d / 2}.)-abs(vB);diffuseColor.a=uRoom*smoothstep(0.,520.,e.x)*smoothstep(0.,520.,e.y);      // к краям стол уходит в темноту
           #include <opaque_fragment>`);
     };
     const t = new THREE.Mesh(g, m); t.receiveShadow = true; t.renderOrder = -1e6; this.frame.add(t); this.top = t;
   }
-  #wall() {
-    // снимок стены идёт по кругу четыре раза, через раз отражённый, поэтому швов нет, с какой стороны ни посмотри
-    const r = 1780, tile = 2 * Math.PI * r / 4, h = tile * 971 / 1600, low = -640;
-    const g = new THREE.CylinderGeometry(r, r, 4200, 96, 1), m = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: this.uniforms,
-      vertexShader: 'varying vec3 v;void main(){v=vec3(position.x,-position.z,position.y+1000.);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: `uniform sampler2D uWall;uniform float uRoom;varying vec3 v;
-        void main(){float a=atan(v.x,v.y)/1.5707963+.5,y=(v.z-(${low.toFixed(1)}))/${h.toFixed(1)};
-          vec3 c=texture2D(uWall,vec2(a,clamp(y,.01,.99))).rgb;
-          float l=exp(-pow(abs(v.x+150.)/1500.,2.))*.35+.5;      // лампа освещает середину стены, по бокам темнее
-          c*=l*mix(1.,.42,smoothstep(.5,1.05,y))*(1.-.85*smoothstep(1.,1.6,y))*vec3(1.05,.95,.84);
-          c=mix(vec3(.016,.011,.008),c,smoothstep(-.02,.3,y));      // ниже стола темно
-          gl_FragColor=vec4(c,uRoom);
-          #include <tonemapping_fragment>
-          #include <colorspace_fragment>
-        }` });
-    const w = new THREE.Mesh(g, m); w.rotation.x = Math.PI / 2; w.position.z = 1000; w.renderOrder = -2e6; w.frustumCulled = false; this.frame.add(w);
+  /** Фон как в рендерах Guitar CAD: почти чёрный, с мягким тёплым свечением посередине экрана */
+  #back() {
+    const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: this.uniforms, vertexShader: 'void main(){gl_Position=vec4(position.xy,.99999,1.);}',
+      fragmentShader: `uniform vec2 uView;uniform float uRoom;${GLOW}void main(){gl_FragColor=vec4(glow(gl_FragCoord.xy/uView,gl_FragCoord.xy),uRoom);}` });
+    const w = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m); w.renderOrder = -2e6; w.frustumCulled = false; this.frame.add(w);
   }
   /** form: wide или tall. floor — высота столешницы в осях модели */
   set(form, floor) { this.form = form; this.frame.position.set(TOP.mid.x, TOP.mid.y, floor); this.frame.rotation.z = (form === 'tall' ? 90 : 180) * D2R; this.turned = form === 'tall'; this.top.rotation.z = this.cam.rotation.z = this.turned ? Math.PI / 2 : 0; this.shift = TOP.near[form]; this.top.position.y = this.cam.position.y = this.shift; this.frame.updateMatrix(); }
-  get half() { return this.turned ? [TOP.d / 2, TOP.w / 2] : [TOP.w / 2, TOP.d / 2]; }
+  /** До каких мест от середины стола можно двигать детали: дальше он тонет в темноте */
+  get half() { const a = TOP.w / 2 - 330, b = TOP.d / 2 - 330; return this.turned ? [b, a] : [a, b]; }
 
   #pass(scene, all, list, mat, rt) {
     const r = this.renderer, keep = [r.getRenderTarget(), r.shadowMap.autoUpdate, scene.overrideMaterial]; for (const m of all) m.layers.disable(2); for (const m of list) m.layers.enable(2);
