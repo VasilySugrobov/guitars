@@ -39,9 +39,9 @@ export class Hand {
   turn(ax, ay, az) { const k = 1 / Math.sqrt(this.zoom), t = (a, v) => v && this.turned.premultiply(Q.setFromAxisAngle(a, v)); t(Y, ax * k); t(X, ay * k); t(Z, az); this.turned.normalize(); this.s.invalidate(); }
   /** Приблизить: точка экрана at (от середины свободного места) остаётся под указателем */
   zoomBy(k, at) { this.zoomTo = clamp(this.zoomTo * k, .6, 9); this.at = at; if (reduced.matches) this.#zoom(this.zoomTo); this.s.invalidate(); }
-  #zoom(z) { const f = this.#front(this.turned), a = f + this.gap / this.zoom, b = f + this.gap / z, k = a / b; this.zoom = z; if (this.at) { this.pan.sub(this.at).multiplyScalar(k).add(this.at); } this.#keep(); }
+  #zoom(z) { const f = this.#front(this.turned), a = f + this.gap / this.zoom, b = f + this.gap / z, k = a / b; this.zoom = z; if (this.at) { this.pan.sub(this.at).multiplyScalar(k).add(this.at); } if (b > a && z < 1.08) this.pan.multiplyScalar(.9); this.#keep(); }      // отдалили целиком — деталь возвращается на середину
   move(dx, dy) { this.pan.x += dx; this.pan.y += dy; this.#keep(); this.s.invalidate(); }
-  #keep() { const m = Math.max(0, this.zoom - 1) * Math.max(this.free.w, this.free.h) * .6 + Math.min(this.free.w, this.free.h) * .3; this.pan.clampLength(0, m); if (this.zoom < 1.02) this.pan.multiplyScalar(.9); }
+  #keep() { const m = Math.max(0, this.zoom - 1) * Math.max(this.free.w, this.free.h) * .6 + Math.min(this.free.w, this.free.h) * .5; this.pan.clampLength(0, m); }
   /** Плавный ход масштаба. -> надо ли рисовать дальше */
   step(f) { if (!this.part || Math.abs(this.zoomTo / this.zoom - 1) < .001) return false; this.#zoom(this.zoom * (this.zoomTo / this.zoom) ** f); return true; }
   pinch(k, at) { this.at = at; this.#zoom(this.zoomTo = clamp(this.zoom * k, .6, 9)); }

@@ -77,6 +77,7 @@ export function plan(meshes, form, frame) {
     for (const m of list) m.userData.part = a; return a;
   });
 }
+const UP = V(0, 0, 1), N = V(), M = V(), over = (a, b) => N.copy(UP).applyQuaternion(a).dot(M.copy(UP).applyQuaternion(b)) < -.5;      // деталь переворачивается лицом вниз
 const I = new THREE.Quaternion(), R = new THREE.Quaternion(), Q0 = new THREE.Quaternion(), C = V(), C0 = V(), T = V();
 /** Место сборки на переднем крае. k: 0 — гитара там, где обычно, 1 — на месте сборки. -> поворот q и сдвиг p гитары */
 export function spot(form, frame, k) {
@@ -88,10 +89,11 @@ export const share = (a, E) => clamp((E - a.late) / SPAN, 0, 1);
 /** Поставить сборку туда, где она находится при ходе E: сначала вверх, потом вбок с поворотом, потом вниз на стол.
  *  При сборке руками ход у каждой детали свой (own), гитара стоит на месте H, а взятая деталь летит за указателем (free, w) */
 export function put(a, E, H) {
-  const t = a.own ?? share(a, E), s = smooth((t - .14) / .72), z0 = a.c0.z; a.t = Math.max(t, a.w);
+  const t = a.own ?? share(a, E), s = smooth((t - .14) / .72), reach = H?.flip ? Math.max(...a.half.map(v => v.length())) * .8 : 0; a.t = Math.max(t, a.w, H?.away || 0);
   C0.copy(a.c0); Q0.copy(I); if (H) { Q0.copy(H.q); C0.applyQuaternion(H.q).add(H.p); }
-  R.slerpQuaternions(Q0, a.q, s); C.lerpVectors(C0, a.c1, s); C.z = z0 + (a.c1.z - z0) * smooth((t - .4) / .6) + 190 * smooth(t / .4) * (1 - smooth((t - .52) / .48));
-  C.addScaledVector(a.drag, a.own !== undefined ? s : clamp(1 - Math.abs(E - a.from) / .12, 0, 1)); if (a.w > 0) { R.slerp(a.free.q, a.w); C.lerp(a.free.c, a.w); } T.copy(a.c0).applyQuaternion(R); C.sub(T);      // сдвинутая деталь при сборке и разборке возвращается на свой путь
+  const z0 = C0.z, lift = 190 + (reach && over(Q0, a.q) ? reach : 0);
+  R.slerpQuaternions(Q0, a.q, s); C.lerpVectors(C0, a.c1, s); C.z = z0 + (a.c1.z - z0) * smooth((t - .4) / .6) + lift * smooth(t / .4) * (1 - smooth((t - .52) / .48));
+  C.addScaledVector(a.drag, a.own !== undefined ? s : clamp(1 - Math.abs(E - a.from) / .12, 0, 1)); if (a.w > 0) { const up = reach && over(R, a.free.q) ? reach * Math.sin(Math.PI * a.w) : 0; R.slerp(a.free.q, a.w); C.lerp(a.free.c, a.w); C.z += up; } T.copy(a.c0).applyQuaternion(R); C.sub(T);      // сдвинутая деталь при сборке и разборке возвращается на свой путь
   for (const m of a.list) { m.quaternion.copy(R); m.position.copy(C); }
 }
 
