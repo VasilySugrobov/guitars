@@ -1,7 +1,7 @@
 // Сцена: гитара, свет, вращение, разборка.
 // Единицы — миллиметры модели: x вдоль струн от порожка к хвосту, y к дискантам, z от деки к зрителю.
 import * as THREE from 'three';
-import { loadParts, purfStrip, rosetteRing, strapButton } from './model.js';
+import { loadParts, purfStrip, rosetteRing } from './model.js';
 import { createLook, shared } from './materials.js';
 import { Bench, plan, put, spot, share, haze, TOP } from './bench.js';
 import { Hand } from './hand.js';
@@ -83,7 +83,6 @@ export class Stage extends EventTarget {
   async load({ shape: variant, gear }) {
     const mine = this.turn = (this.turn || 0) + 1;
     await Promise.all(['common', variant, gear].map(k => this.prepare(k)));
-    if (!this.strap) { this.strap = true; this.#add('common', new Map(Object.entries(strapButton(new Map(this.meshes.map(m => [m.name, m.geometry]))) || {}))); }
     await Promise.all(this.fresh || []); this.fresh = null;      // снимки дерева приходят вместе с деталями
     if (mine !== this.turn) return;      // пока грузилось, выбрали другое
     this.variant = variant; this.gear = gear; this.#measureSides(variant);

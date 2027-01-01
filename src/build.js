@@ -5,11 +5,12 @@ import * as THREE from 'three';
 export const WORK = [
   { id: 'back', lead: ['back'], need: [] },
   { id: 'backbraces', lead: ['backbraces'], need: ['back'] },
+  { id: 'label', lead: ['label'], need: ['backbraces'] },
   { id: 'sides', lead: ['sides'], need: ['back'] },
   { id: 'blocks', lead: ['blocks'], need: ['sides'] },
   { id: 'liningback', lead: ['liningback'], need: ['blocks'] },
   { id: 'liningtop', lead: ['liningtop'], need: ['blocks'] },
-  { id: 'topbraces', lead: ['topbraces'], need: ['liningback', 'liningtop', 'backbraces'] },
+  { id: 'topbraces', lead: ['topbraces'], need: ['liningback', 'liningtop', 'label'] },
   { id: 'plate', lead: ['plate'], need: ['topbraces'] },
   { id: 'top', lead: ['top'], need: ['plate'] },
   { id: 'purf', name: 'Пёрфлинг', lead: ['purftop', 'purfback'], need: ['top'] },

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const AXIS = { x: 0, xb: 1, y: 2, z: 3, p: 4, ring: 5, strip: 6 }, INSIDE = { none: 0, all: 1, sides: 2, top: 3, back: 4, thin: 5 };
-const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9, rosrings: 10, aba: 11 };
+const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9, rosrings: 10, aba: 11, label: 12 };
 
 // uOpen: 0 — корпус закрыт, внутри темно; 1 — открыт. uGhost: 0…1 — насколько прозрачна гитара; на 1 оболочка исчезает совсем. uArc: длина обечайки от хвоста, мм, через каждые 1/64 оборота
 export const shared = { uOpen: { value: 0 }, uRoom: { value: 0 }, uPx: { value: .5 }, uCool: { value: new THREE.Vector4(0, 0, 0, 0) }, uGhost: { value: 0 }, uPluck: { value: new Float32Array(6) }, uEye: { value: 2600 }, uMatte: { value: 0 }, uTint: { value: new THREE.Vector3(.04, .17, 1) }, uArc: { value: Float32Array.from({ length: 65 }, (_, i) => Math.abs(i - 32) * 18) } };
@@ -131,6 +131,9 @@ vec3 pattern(){
     return uC[0]*(.52+.72*n)*(1.+.20*cos(6.2831853*(n*1.9+w.z+dot(v,vec3(.8,.5,0.))+vec3(0.,.33,.67))));
   }
   if(uKind==11)return shard(q.xy,int(floor(q.x/9.)*5.+floor(q.y/9.+.5))+4000);      // кусочки раковины абалон
+  if(uKind==12){      // наклейка внутри корпуса: напечатана с одной стороны, верх к грифу
+    if(vRN.z<0.)return vec3(.60,.50,.36);return texture2D(uMapA,vec2(q.y,q.x-503.67)/uSizeA*.992+.5).rgb;
+  }
   if(uKind>5||uKind==3){
     #ifdef MINI
       if(uKind==3||uKind>8){vec2 t=vec2(q.y,q.x+114.)*.17+vec2(330.,0.);return mix(purfling(t),uC[0],step(2.8,abs(t.y)));}
@@ -167,6 +170,7 @@ float shade(){
   #endif
   // под резонаторным отверстием светлее, к краям корпуса темнее
   float lit=mix(.26,.04,smoothstep(30.,190.,length(vRest.xy-vec2(505.,0.))));
+  if(uKind==12)lit=.62;      // наклейка светлая и лежит прямо под отверстием: её освещает то, что в него попало
   return mix(1.,mix(lit,1.,max(uOpen,min(1.,uGhost*2.))),in_);
 }
 `;
