@@ -3,7 +3,8 @@ import { drawSwatches } from './swatches.js';
 import { board } from './materials.js';
 import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS, SPECIAL, GAUGE } from './catalog.js';
 import { WORK } from './build.js';
-import { makeProject, backdrop } from './project.js';
+import { makeProject } from './project.js';
+import { THEMES, theme, setTheme, paint, light } from './themes.js';
 import { t, lang, setLang, follow, number, low } from './lang.js';
 import { pluck, voice, near, prepare, knock, ready, SCALE } from './sound.js';
 
@@ -100,7 +101,7 @@ $('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
 
 // ---------- ракурсы ----------
 const VIEWLIST = [['hero', 'Общий'], ['front', 'Спереди'], ['back', 'Сзади'], ['side', 'Сбоку'], ['head', 'Голова'], ['board', 'Накладка'], ['body', 'Корпус'], ['hole', 'Розетка']];
-const SHOPVIEWS = [['bench', 'Весь верстак'], ['whole', 'Гитара'], ['above', 'Сверху'], ['plates', 'Дека и дно'], ['frames', 'Каркас'], ['long', 'Гриф'], ['small', 'Мелкие детали']];
+const SHOPVIEWS = [['bench', 'Весь верстак'], ['whole', 'Гитара'], ['above', 'Сверху'], ['plates', 'Деки'], ['frames', 'Каркас'], ['long', 'Гриф'], ['small', 'Мелкие детали']];
 // у мастерской свои ракурсы: к местам на верстаке идём только по разложенным деталям
 const look = id => { if (!stage?.ready) return; if (stage.laid && !stage.build && !['bench', 'above', 'whole'].includes(id) && stage.explode < .98) stage.setExplode(1, 3000 * (1 - stage.explode)); stage.go(id); };
 const buttons = (list, shop) => list.map(([id, s]) => el('button', { type: 'button', textContent: t(s), hidden: shop, onclick: () => look(id) }));
@@ -140,7 +141,7 @@ function labels() {
 function place() {
   const hero = document.body.dataset.mode === 'config' && stage.explode < .02 && !stage.turned && ['hero', 'front', 'back', 'side'].includes(stage.view), W = innerWidth, edge = $('panel').getBoundingClientRect().right;
   for (const l of LABELS) {
-    const c = l.at.map(([p, n, dx = l.dx, dy = l.dy]) => ({ ...stage.project(p, n), dx, dy })).sort((a, b) => b.facing - a.facing)[0], x = c.x + c.dx, y = c.y + c.dy, left = c.dx < 0, tx = left ? x - 10 - l.w : x + 10;
+    const c = l.at.map(([p, n, dx = l.dx, dy = l.dy]) => ({ ...stage.project(p, n), dx, dy })).sort((a, b) => b.facing - a.facing)[0], x = c.x + c.dx, y = c.y + c.dy, left = c.dx < 0, tx = left ? x - l.w : x;
     const on = hero && stage.ready && W > 820 && c.facing > .12 && tx > edge + 14 && tx + l.w < W - 110 && y < innerHeight - 24 && y > 80;
     l.el.style.opacity = l.path.style.opacity = on ? 1 : 0; if (!on) continue;
     l.el.style.transform = `translate(${tx.toFixed(1)}px,${(y - 11).toFixed(1)}px)`;
@@ -258,7 +259,7 @@ async function project() {
 $('project').onclick = $('project2').onclick = project;
 $('shot').onclick = async () => {
   if (!stage?.ready) return;
-  const b = await stage.snapshot(backdrop);
+  const b = await stage.snapshot(paint);
   const a = el('a', { href: URL.createObjectURL(b), download: `sugrobov-${config.shape}.png` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 };
 
@@ -268,6 +269,16 @@ function measure() {
   if (!stage) return; const W = innerWidth, H = innerHeight, p = $('panel').getBoundingClientRect(), x = p.right + 30;
   stage.resize(W <= 820 ? { x: 14, y: 90, w: W - 28, h: p.top - 90 - 34 } : { x, y: 66, w: W - x - 122, h: H - 66 - 64 });
 }
+
+// ---------- тема ----------
+const thumb = (c, t, w, h) => { c.width = w * 2; c.height = h * 2; paint(c.getContext('2d'), c.width, c.height, theme(t)); return c; };
+function sky() { const c = $('sky'), k = Math.min(1.5, devicePixelRatio || 1); c.width = innerWidth * k; c.height = innerHeight * k; paint(c.getContext('2d'), c.width, c.height); c.classList.add('on'); }
+const skins = THEMES.map(o => { const i = el('input', { type: 'radio', name: 'theme', value: o.id, onchange: () => dress(o.id) }), c = el('canvas', { className: 'chip' }); return el('label', { className: 'swatch' }, i, c, el('span', { textContent: o.name })); });
+$('skins').append(...skins);
+function dress(id) { if (id) setTheme(id); const now = theme().id; document.querySelector('meta[name=theme-color]').content = theme().hex[0]; thumb($('skinnow'), now, 22, 22); skins[THEMES.findIndex(o => o.id === now)].firstChild.checked = true; sky(); stage?.tint(light()); }
+$('themes').addEventListener('toggle', e => { const on = e.newState === 'open'; $('theme').setAttribute('aria-expanded', on); if (on) { THEMES.forEach((o, i) => { const c = skins[i].children[1]; if (!c.dataset.done) { thumb(c, o.id, 54, 76); c.dataset.done = 1; } }); skins.find(s => s.firstChild.checked).firstChild.focus({ preventScroll: true }); } });
+$('stage').addEventListener('pointerdown', () => { if ($('themes').matches(':popover-open')) $('themes').hidePopover(); });
+let skyT = 0; addEventListener('resize', () => { clearTimeout(skyT); skyT = setTimeout(sky, 160); }); dress();
 
 // ---------- язык ----------
 function langButton() { const en = lang === 'en'; Object.assign($('lang'), { textContent: en ? 'RU' : 'EN', title: en ? 'Русский' : 'English' }); $('lang').setAttribute('aria-label', en ? 'Переключить на русский' : 'Switch to English'); $('lang').lang = en ? 'ru' : 'en'; }
@@ -282,7 +293,7 @@ langButton();
 async function start() {
   open(0); labels();
   try { stage = new Stage($('stage')); } catch { return status(t('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.')); }
-  window.stage = stage; voice(config.top, config.body); stage.config = config; stage.view = 'hero';
+  window.stage = stage; stage.tint(light()); voice(config.top, config.body); stage.config = config; stage.view = 'hero';
   fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
   try { await stage.load(config); } catch (e) { console.error(e); return status(t('Модель не загрузилась. Проверьте соединение и обновите страницу.')); }
   await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();

@@ -2,7 +2,7 @@
 // Пока деталь в руках, стол не движется, поэтому он рисуется один раз: снимок экрана уменьшается и размывается.
 import * as THREE from 'three';
 import { shared } from './materials.js';
-import { GLOW } from './bench.js';
+import { GLOW, haze } from './bench.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), lerp = (a, b, t) => a + (b - a) * t;
 const LAMP = V(-.95, 1.05, .8).normalize(), FINE = .045;      // откуда светит лампа на деталь в руках; FINE — миллиметров в точке экрана, ближе деталь не подносим
@@ -11,7 +11,7 @@ const quad = (uniforms, fragmentShader, o = {}) => new THREE.ShaderMaterial({ un
 export class Hand {
   constructor(stage) {
     this.s = stage; this.part = null; this.h = 0; this.turned = new THREE.Quaternion(); this.C = V(); this.pan = new THREE.Vector2(); this.size = new THREE.Vector2();
-    this.u = { uFrom: { value: null }, uPx: { value: new THREE.Vector2() }, uSoft: { value: null }, uOn: { value: 0 }, uR: { value: new THREE.Vector2() } };
+    this.u = { uHaze: haze, uFrom: { value: null }, uPx: { value: new THREE.Vector2() }, uSoft: { value: null }, uOn: { value: 0 }, uR: { value: new THREE.Vector2() } };
     this.small = quad(this.u, 'varying vec2 v;uniform sampler2D uFrom;uniform vec2 uPx;void main(){vec3 c=vec3(0.);for(int i=0;i<4;i++)for(int j=0;j<4;j++)c+=texture2D(uFrom,v+uPx*(vec2(float(i),float(j))*2.-3.)).rgb;gl_FragColor=vec4(c/16.,1.);}');
     // размытие как у объектива: точки по спирали внутри круга
     this.soft = quad(this.u, `varying vec2 v;uniform sampler2D uSoft;uniform vec2 uR;uniform float uOn;${GLOW}

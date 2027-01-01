@@ -6,7 +6,7 @@ const AXIS = { x: 0, xb: 1, y: 2, z: 3, p: 4, ring: 5, strip: 6 }, INSIDE = { no
 const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9, rosrings: 10, aba: 11 };
 
 // uOpen: 0 — корпус закрыт, внутри темно; 1 — открыт. uGhost: 0…1 — насколько прозрачна гитара; на 1 оболочка исчезает совсем. uArc: длина обечайки от хвоста, мм, через каждые 1/64 оборота
-export const shared = { uOpen: { value: 0 }, uRoom: { value: 0 }, uPx: { value: .5 }, uCool: { value: new THREE.Vector4(0, 0, 0, 0) }, uGhost: { value: 0 }, uPluck: { value: new Float32Array(6) }, uEye: { value: 2600 }, uMatte: { value: 0 }, uArc: { value: Float32Array.from({ length: 65 }, (_, i) => Math.abs(i - 32) * 18) } };
+export const shared = { uOpen: { value: 0 }, uRoom: { value: 0 }, uPx: { value: .5 }, uCool: { value: new THREE.Vector4(0, 0, 0, 0) }, uGhost: { value: 0 }, uPluck: { value: new Float32Array(6) }, uEye: { value: 2600 }, uMatte: { value: 0 }, uTint: { value: new THREE.Vector3(.04, .17, 1) }, uArc: { value: Float32Array.from({ length: 65 }, (_, i) => Math.abs(i - 32) * 18) } };
 
 // ---------- фотографии ----------
 const boards = new Map(), loader = new THREE.ImageBitmapLoader(), small = Math.min(screen.width, screen.height) < 600;
@@ -33,7 +33,7 @@ float gn(vec3 p){ivec3 i=ivec3(floor(p));vec3 f=fract(p),u=f*f*f*(f*(f*6.-15.)+1
 float fbm(vec3 p,int n,float r){float a=1.,s=0.,t=0.;for(int k=0;k<n;k++){s+=a*gn(p);t+=a;a*=r;p=p*2.+17.3;}return s/t;}
 `;
 const PATTERN = /* glsl */`
-uniform mat3 normalMatrix;uniform int uKind;uniform vec3 uC[4];uniform sampler2D uMapA,uMapB;uniform vec2 uSizeA,uSizeB,uFrom;uniform vec4 uToneA,uToneB;uniform float uMix,uOpen,uGlow,uGhost,uArc[65];uniform vec4 uCool,uFig;uniform float uEye,uMatte,uRoom;
+uniform mat3 normalMatrix;uniform int uKind;uniform vec3 uC[4];uniform sampler2D uMapA,uMapB;uniform vec2 uSizeA,uSizeB,uFrom;uniform vec4 uToneA,uToneB;uniform float uMix,uOpen,uGlow,uGhost,uArc[65];uniform vec4 uCool,uFig;uniform vec3 uTint;uniform float uEye,uMatte,uRoom;
 varying vec3 vRest,vRN;varying vec2 vStrip;
 vec3 gFib=vec3(1.,0.,0.);float gTilt=0.;      // направление волокон и их наклон к поверхности, радианы
 ${NOISE}
@@ -185,7 +185,7 @@ export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 
     m.defines = { ...m.defines, AXIS: AXIS[axis], INSIDE: INSIDE[inside], ...(mini && { MINI: 1 }), ...(lacquer && { LACQUER: 1 }) };
     if (axis === 'strip') { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6; }      // лента лежит на деке вровень, поэтому рисуется чуть ближе
     m.onBeforeCompile = s => {
-      Object.assign(s.uniforms, u, { uPx: shared.uPx, uCool: shared.uCool, uEye: shared.uEye, uMatte: shared.uMatte, uRoom: shared.uRoom, uPluck: shared.uPluck, uGlow: { value: glow } });
+      Object.assign(s.uniforms, u, { uPx: shared.uPx, uCool: shared.uCool, uTint: shared.uTint, uEye: shared.uEye, uMatte: shared.uMatte, uRoom: shared.uRoom, uPluck: shared.uPluck, uGlow: { value: glow } });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest,vRN;varying vec2 vStrip;uniform float uPx,uPluck[6];\n#if AXIS==6\nattribute vec2 strip;\n#endif').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=position;vRN=normal;vStrip=vec2(0.);\n#if AXIS==6\nvStrip=strip;\n#endif\n#if INSIDE==5\ntransformed+=normal*max(0.,uPx*.55-.2);\nif(position.x>0.&&position.x<645.){int n=int(clamp(floor(3.-2.5*position.y/mix(18.3,27.6,position.x/645.)),0.,5.));transformed.y+=uPluck[n]*sin(3.14159*position.x/645.);}\n#endif');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PATTERN)
         .replace('#include <color_fragment>', 'diffuseColor.rgb=pattern();')
@@ -201,8 +201,8 @@ export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 
             float g=(asin(clamp(dot(a,T),-1.,1.))+asin(clamp(dot(b,T),-1.,1.)))/.30;
             reflectedLight.directDiffuse*=1.+uFig.w*(1.7*exp(-.5*g*g)-.62);reflectedLight.indirectDiffuse*=max(.4,1.+uFig.w*1.5*gTilt);
           }`)
-        .replace('#include <opaque_fragment>', `// холодная подсветка слева: только рассеянная, чтобы на лаке не было точечного блика
-          {vec3 l=uCool.xyz+vViewPosition;float d=length(l);outgoingLight+=diffuseColor.rgb*(1.-metalnessFactor)*vec3(.04,.17,1.)*uCool.w*max(0.,dot(normal,l)/d)/(d*d);}
+        .replace('#include <opaque_fragment>', `// подсветка слева в цвете темы: только рассеянная, чтобы на лаке не было точечного блика
+          {vec3 l=uCool.xyz+vViewPosition;float d=length(l);outgoingLight+=diffuseColor.rgb*(1.-metalnessFactor)*uTint*uCool.w*max(0.,dot(normal,l)/d)/(d*d);}
           #if defined(USE_CLEARCOAT)&&!defined(MINI)
             {vec3 E=normalize(vViewPosition),N=nonPerturbedNormal;float f=.04+.96*pow(1.-clamp(dot(N,E),0.,1.),5.);
             float w=clamp(windows(vec3(-vViewPosition.xy,uEye-vViewPosition.z),reflect(-E,N))*f*4.6,0.,.34)*(1.-uRoom);      // студийных окон в мастерской нет
@@ -213,7 +213,7 @@ export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 
           #endif
           outgoingLight*=shade();
           float rim=1.-abs(dot(nonPerturbedNormal,normalize(vViewPosition)));
-          if(uGlow>0.)outgoingLight+=mix(vec3(.10,.36,1.)*(.035+1.3*rim*rim),vec3(1.,.74,.42)*(.05+.8*rim*rim*rim*rim),uRoom)*uGlow;
+          if(uGlow>0.)outgoingLight+=mix((uTint+.06)*(.035+1.3*rim*rim),vec3(1.,.74,.42)*(.05+.8*rim*rim*rim*rim),uRoom)*uGlow;
           #ifndef OPAQUE
             diffuseColor.a=mix(1.,${shell.toFixed(2)}+.5*rim*rim*rim,min(1.,uGhost/.8))*(1.-smoothstep(.8,1.,uGhost));      // к краям плотнее, поэтому форма читается; в конце хода оболочка исчезает
           #endif

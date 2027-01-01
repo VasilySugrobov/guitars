@@ -31,7 +31,7 @@ export const LOOKS = {
   white: { name: 'Белый ABS', note: 'Чистый белый кант, самый заметный контур корпуса.', ...plain('#f1efe9') },
   black: { name: 'Чёрный ABS', note: 'Строгий тёмный кант, контур держит только пёрфлинг.', ...plain('#0d0b0b') },
 
-  lines: { name: 'Чёрно-белые полоски', note: 'Тонкие чёрные и белые полосы по краю деки, всего семь.', kind: 'lines', c: ['#d9b878', '#000', '#000', '#000'] },
+  lines: { name: 'Чёрно-белые полоски', note: 'Тонкие чёрные и белые полосы по краю верхней деки, всего семь.', kind: 'lines', c: ['#d9b878', '#000', '#000', '#000'] },
   herring: { name: 'Ёлочка', note: 'Косые чёрные и белые брусочки, как на довоенных Martin.', kind: 'herring', c: ['#d9b878', '#000', '#000', '#000'] },
   shell: { name: 'Перламутр', note: 'Полоски раковины между чёрно-белыми линиями, в пару к розетке.', kind: 'shell', ...SHELLFISH, c: ['#d9b878', '#000', '#000', '#000'] },
 
@@ -42,7 +42,7 @@ export const LOOKS = {
 
   tortoise: { name: 'Черепаховый', note: 'Почти чёрный, с рыжими искрами в глубине.', kind: 'tort', c: ['#0a0403', '#1d0905', '#a8420c', '#e07a24'], gloss: true },
   pickblack: { name: 'Чёрный', note: 'Глянцевый чёрный пикгард.', ...plain('#0a0909'), gloss: true },
-  none: { name: 'Без пикгарда', note: 'Дека остаётся открытой целиком. Подойдёт, если играете пальцами.', kind: 'none', c: ['#000', '#000', '#000', '#000'] },
+  none: { name: 'Без пикгарда', note: 'Верхняя дека остаётся открытой целиком. Подойдёт, если играете пальцами.', kind: 'none', c: ['#000', '#000', '#000', '#000'] },
 
   se770: { name: 'Gotoh SE770', note: 'Открытые: видно шестерню и червяк, как на довоенных гитарах.', kind: 'shot', src: 'assets/tuners/se770.jpg' },
   sg360: { name: 'Gotoh SG360', note: 'Закрытые, в гладком литом корпусе. Механизм защищён от пыли.', kind: 'shot', src: 'assets/tuners/sg360.jpg' },
@@ -61,7 +61,7 @@ LOOKS.matte = { ...LOOKS.rosewood, name: 'Матовый лак', note: 'Мяг�
 export const FIXED = {
   black: plain('#0c0a09'), white: plain('#eee3c8'), bone: plain('#efe7d2'), pearl: { kind: 'nacre', c: ['#e6e7df', '#000', '#000', '#000'] }, shim: plain('#c2a83a'),
   aba: { kind: 'aba', ...SHELLFISH, c: ['#000', '#000', '#000', '#000'] }, goldleaf: plain('#c9a052', { metal: .34 }), dot: plain('#efece2'),
-  steel: plain('#c9ccce', { metal: .18 }), fret: plain('#c9c8c4', { metal: .2 }), bronze: plain('#b3834f', { metal: .32 }), brass: plain('#b98f42', { metal: .3 }),
+  carbon: plain('#1b1d21'), steel: plain('#c9ccce', { metal: .18 }), fret: plain('#c9c8c4', { metal: .2 }), bronze: plain('#b3834f', { metal: .32 }), brass: plain('#b98f42', { metal: .3 }),
 };
 
 export const SHAPES = [
@@ -75,8 +75,8 @@ export const SHAPES = [
 // Шаги конфигуратора
 export const STEPS = [
   { id: 'shape', tab: 'Форма', spec: 'Форма корпуса' },
-  { id: 'top', gap: true, tab: 'Дека', spec: 'Верхняя дека', options: ['sitka', 'cedar'] },
-  { id: 'body', tab: 'Корпус', spec: 'Дно и обечайки', options: ['brazilian', 'rosewood', 'walnutflame', 'mahogany'] },
+  { id: 'top', gap: true, tab: 'Верхняя дека', spec: 'Верхняя дека', options: ['sitka', 'cedar'] },
+  { id: 'body', tab: 'Корпус', spec: 'Задняя дека и обечайки', options: ['brazilian', 'rosewood', 'walnutflame', 'mahogany'] },
   { id: 'neck', tab: 'Гриф', spec: 'Гриф', options: ['mahogany', 'maple', 'walnut', 'spanishcedar'] },
   { id: 'board', tab: 'Накладка', spec: 'Накладка грифа', options: ['ebony', 'rosewood', 'macassar', 'pauferro'] },
   { id: 'bridge', tab: 'Бридж', spec: 'Бридж', options: ['rosewood'] },
@@ -92,7 +92,7 @@ export const STEPS = [
 // Готовые сочетания: форму, модель колков и покрытие они не меняют
 export const PRESETS = [
   { id: 'classic', name: 'Классика', note: 'Ель и индийский палисандр: ровный звук с долгим послезвучием.', set: { top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', tuners: 'chrome' } },
-  { id: 'rare', name: 'Редкая', note: 'Бразильский палисандр, волнистый клён и перламутр по краю деки.', set: { top: 'sitka', body: 'brazilian', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'brazilian', bind: 'curly', purf: 'shell', ros: 'rosshell', guard: 'none', tuners: 'gold' } },
+  { id: 'rare', name: 'Редкая', note: 'Бразильский палисандр, волнистый клён и перламутр по краю верхней деки.', set: { top: 'sitka', body: 'brazilian', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'brazilian', bind: 'curly', purf: 'shell', ros: 'rosshell', guard: 'none', tuners: 'gold' } },
   { id: 'warm', name: 'Тёплая', note: 'Кедр и орех: мягкий отклик для игры пальцами.', set: { top: 'cedar', body: 'walnutflame', neck: 'walnut', board: 'pauferro', bridge: 'rosewood', veneer: 'walnutflame', bind: 'curly', purf: 'lines', ros: 'rosherring', guard: 'none', tuners: 'nickel' } },
   { id: 'plain', name: 'Простая', note: 'Ель и красное дерево, чёрный кант. Сухой, собранный звук.', set: { top: 'sitka', body: 'mahogany', neck: 'mahogany', board: 'rosewood', bridge: 'rosewood', veneer: 'mahogany', bind: 'black', purf: 'lines', ros: 'rosherring', guard: 'pickblack', tuners: 'blackhw' } },
 ];
@@ -102,7 +102,7 @@ export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'ma
 // Каждая сетка из CAD попадает в первую подходящую строку: [шаблон имени, материал, направление волокон, что внутри корпуса].
 // Материал — раздел конфигуратора или имя из FIXED. Волокна: x вдоль грифа, xb то же с зеркальной половинкой, y поперёк, z вверх, p по периметру.
 const LOOK = [
-  [/^Top$/, 'top', 'xb', 'top'], [/^Back(StripeB?)?$/, 'body', 'xb', 'back'],      // полосы по стыку дна нет: её канавку заполняет то же дерево
+  [/^Top$/, 'top', 'xb', 'top'], [/^Back(StripeB?)?$/, 'body', 'xb', 'back'],      // полосы по стыку задней деки нет: её канавку заполняет то же дерево
   [/^Sides$/, 'body', 'p', 'sides'],
   [/^EndGraft$/, 'bind', 'z'], [/^HeelCap$/, 'bind', 'x'], [/^HeadOverlay$/, 'veneer', 'x'], [/^Neck$/, 'neck', 'x'],
   [/^Fingerboard$/, 'board', 'x'], [/^Bridge$/, 'bridge', 'y'], [/^(EndPin|StrapPin)$/, '@ebony', 'x'], [/^StrapScrew$/, 'steel', 'x'],
@@ -113,7 +113,7 @@ const LOOK = [
   [/^PurfTopStrip$/, 'purf', 'strip'], [/^Purf(Top|Back)W/, 'white', 'x'], [/^Purf/, 'black', 'x'],
   [/^PinDot/, 'black', 'x'], [/^(Pin|Nut|SaddleBone)/, 'bone', 'x'], [/^Dot/, 'pearl', 'x'], [/^SideDot/, 'dot', 'x'], [/^Logo/, 'goldleaf', 'x'],
   [/^Fret\d/, 'fret', 'x'], [/^String[12]$/, 'steel', 'x', 'thin'], [/^String/, 'bronze', 'x', 'thin'], [/^Wrap[12]T_\d$/, 'steel', 'x'], [/^Wrap/, 'bronze', 'x'],
-  [/^Shim/, 'shim', 'x'], [/^Insert/, 'brass', 'x'], [/^(Bolt|Truss)/, 'steel', 'x'],
+  [/^Shim/, 'shim', 'x'], [/^Insert/, 'brass', 'x'], [/^(Bolt|Truss)/, 'steel', 'x'], [/^Carbon/, 'carbon', 'x'],
   [/^(BackBrace|UTB)/, '@sitka', 'y', 'all'], [/^SideBrace/, '@sitka', 'z', 'all'], [/./, '@sitka', 'x', 'all'],
 ];
 // Оболочка: всё, за чем спрятаны внутренности. Она становится прозрачной. Число — сколько от неё остаётся, 0…1
@@ -137,10 +137,10 @@ export const GROUPS = [
   { id: 'plate', name: 'Накладка под бриджем', re: /^BridgePlate/, to: [0, 0, 95], mat: 'Красное дерево' },
   { id: 'bridge', name: 'Бридж', re: /^Bridge$/, to: [0, 0, 275], mat: 'bridge' },
   { id: 'rosette', name: 'Розетка', re: /^Ros(Ring|Wh|Bl)/, to: [0, 0, 256], mat: 'ros' },
-  { id: 'bindtop', name: 'Кант деки', re: /^BindTop/, to: [0, 0, 252], mat: 'bind' },
-  { id: 'purftop', name: 'Пёрфлинг деки', re: /^PurfTop/, to: [0, 0, 228], mat: 'purf' },
+  { id: 'bindtop', name: 'Кант верхней деки', re: /^BindTop/, to: [0, 0, 252], mat: 'bind' },
+  { id: 'purftop', name: 'Пёрфлинг верхней деки', re: /^PurfTop/, to: [0, 0, 228], mat: 'purf' },
   { id: 'top', name: 'Верхняя дека', re: /^Top$/, to: [0, 0, 200], mat: 'top' },
-  { id: 'topbraces', name: 'Пружины деки', re: /^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad)/, to: [0, 0, 135], mat: 'Ситхинская ель' },
+  { id: 'topbraces', name: 'Пружины верхней деки', re: /^(UTB|XBrace|ToneBar|Finger\d|Rosette|Pad)/, to: [0, 0, 135], mat: 'Ситхинская ель' },
   { id: 'liningtop', name: 'Верхняя контробечайка', re: /^LiningTop/, to: [0, 0, 45], mat: 'Красное дерево' },
   { id: 'endpin', name: 'Кнопка ремня на хвосте', re: /^EndPin/, to: [95, 0, 0], mat: 'Чёрное дерево' },
   { id: 'strap', name: 'Кнопка ремня на пятке', re: /^Strap/, to: nk(-28, 47, -13), mat: 'Чёрное дерево, шуруп' },
@@ -148,16 +148,17 @@ export const GROUPS = [
   { id: 'blocks', name: 'Клоцы', re: /^(NeckBlock|TailBlock)/, to: [0, 0, 0], mat: 'Красное дерево' },
   { id: 'sides', name: 'Обечайки', re: /^Side(s$|Brace)/, to: [0, 0, 0], mat: 'body' },
   { id: 'liningback', name: 'Нижняя контробечайка', re: /^LiningBack/, to: [0, 0, -45], mat: 'Красное дерево' },
-  { id: 'backbraces', name: 'Пружины дна', re: /^Back(Brace|Strip$)/, to: [0, 0, -125], mat: 'Ситхинская ель' },
-  { id: 'bindback', name: 'Кант дна', re: /^BindBack/, to: [0, 0, -215], mat: 'bind' },
-  { id: 'purfback', name: 'Пёрфлинг дна', re: /^PurfBack/, to: [0, 0, -255], mat: 'Две полосы по 0,5 мм' },
-  { id: 'back', name: 'Дно', re: /^Back/, to: [0, 0, -300], mat: 'body' },
+  { id: 'backbraces', name: 'Пружины задней деки', re: /^Back(Brace|Strip$)/, to: [0, 0, -125], mat: 'Ситхинская ель' },
+  { id: 'bindback', name: 'Кант задней деки', re: /^BindBack/, to: [0, 0, -215], mat: 'bind' },
+  { id: 'purfback', name: 'Пёрфлинг задней деки', re: /^PurfBack/, to: [0, 0, -255], mat: 'Две полосы по 0,5 мм' },
+  { id: 'back', name: 'Задняя дека', re: /^Back/, to: [0, 0, -300], mat: 'body' },
   { id: 'frets', name: 'Лады', re: /^Fret/, to: nk(0, 0, 150), mat: 'Нейзильбер' },
   { id: 'dots', name: 'Точки на накладке', re: /^Dot/, to: nk(0, 0, 122), mat: 'Перламутр, 6 мм' },
   { id: 'sidedots', name: 'Боковые точки', re: /^SideDot/, to: nk(0, -28, 100), mat: 'Белый пластик' },
   { id: 'board', name: 'Накладка грифа', re: /^Fingerboard/, to: nk(0, 0, 100), mat: 'board' },
   { id: 'nut', name: 'Порожек', re: /^Nut/, to: nk(-12, 0, 80), mat: 'Кость' },
   { id: 'truss', name: 'Анкер', re: /^Truss/, to: nk(0, 0, 48), mat: 'Сталь' },
+  { id: 'carbon', name: 'Карбоновые стержни', re: /^Carbon/, to: nk(0, 0, 68), mat: 'Карбон, 3 × 8 мм' },
   { id: 'logo', name: 'Знак SV', re: /^Logo/, to: hn(95), mat: 'Золотистый' },
   { id: 'overlay', name: 'Накладка на голове', re: /^HeadOverlay/, to: hn(55), mat: 'veneer' },
   { id: 'tuners', name: 'Колки', re: /^Tuner/, to: hn(-70), mat: 'tuners' },
@@ -172,30 +173,31 @@ const ABOUT = {
   strings: { one: 'Струна', about: 'Все шесть вместе тянут гриф и бридж с силой около 75 кг.' },
   pins: { one: 'Пин', about: 'Клин, который прижимает шарик на конце струны к накладке под бриджем.' },
   saddle: { about: 'Передаёт колебания струн бриджу. Её высотой настраивают, насколько высоко струны стоят над ладами.' },
-  guard: { about: 'Бережёт деку от медиатора и ногтей.' },
-  plate: { about: 'Лежит с изнанки деки под бриджем. В неё упираются шарики струн, иначе они разбили бы мягкую деку.' },
-  bridge: { about: 'Приклеен к деке: через него она получает и колебания струн, и всё их натяжение.' },
-  rosette: { about: 'Кольца врезаны в деку вокруг отверстия. Это украшение, но заодно оно помогает краю не растрескаться.' },
-  bindtop: { about: 'Закрывает край деки от ударов и влаги.' },
-  purftop: { about: 'Тонкая полоса между кантом и декой, украшает край.' },
+  guard: { about: 'Бережёт верхнюю деку от медиатора и ногтей.' },
+  plate: { about: 'Лежит с изнанки верхней деки под бриджем. В неё упираются шарики струн, иначе они разбили бы мягкую деку.' },
+  bridge: { about: 'Приклеен к верхней деке: через него она получает и колебания струн, и всё их натяжение.' },
+  rosette: { about: 'Кольца врезаны в верхнюю деку вокруг отверстия. Это украшение, но заодно оно помогает краю не растрескаться.' },
+  bindtop: { about: 'Закрывает край верхней деки от ударов и влаги.' },
+  purftop: { about: 'Тонкая полоса между кантом и верхней декой, украшает край.' },
   top: { about: 'Главный голос гитары: тонкая дека колеблется вместе со струнами. Две её половины раскрыты из одной доски, как книга.' },
-  topbraces: { about: 'Рёбра крест-накрест держат деку под натяжением струн и разводят по ней колебания.' },
-  liningtop: { about: 'Полоска с пропилами по краю обечаек: к ней приклеивается дека.' },
+  topbraces: { about: 'Рёбра крест-накрест держат верхнюю деку под натяжением струн и разводят по ней колебания.' },
+  liningtop: { about: 'Полоска с пропилами по краю обечаек: к ней приклеивается верхняя дека.' },
   endpin: { about: 'За неё цепляют ремень.' },
   strap: { about: 'Вторая точка для ремня. Шуруп идёт в цельное дерево пятки.' },
   graft: { about: 'Закрывает стык двух обечаек на хвосте.' },
   blocks: { one: 'Клоц', about: 'Брусок внутри корпуса, который соединяет обечайки.' },
   sides: { about: 'Две тонкие дощечки, выгнутые с нагревом. Задают форму и глубину корпуса.' },
-  liningback: { about: 'Полоска с пропилами по краю обечаек: к ней приклеивается дно.' },
-  backbraces: { about: 'Поперечные рёбра держат выпуклость дна, полоса посередине укрепляет стык его половин.' },
-  bindback: { about: 'Закрывает край дна от ударов и влаги.' },
-  purfback: { about: 'Тонкие линии между кантом и дном.' },
+  liningback: { about: 'Полоска с пропилами по краю обечаек: к ней приклеивается задняя дека.' },
+  backbraces: { about: 'Поперечные рёбра держат выпуклость задней деки, полоса посередине укрепляет стык его половин.' },
+  bindback: { about: 'Закрывает край задней деки от ударов и влаги.' },
+  purfback: { about: 'Тонкие линии между кантом и задней декой.' },
   back: { about: 'Отражает звук к отверстию. Две его половины раскрыты из одной доски, как книга.' },
   frets: { one: 'Лад', about: 'Каждый следующий лад повышает ноту на полтона.' },
   dots: { one: 'Точка', about: 'Отмечает лад, чтобы рука не сбивалась.' },
   sidedots: { one: 'Боковая точка', about: 'Та же метка на боку накладки: её видит сам гитарист.' },
   board: { about: 'К ней прижимают струны, поэтому дерево берут твёрдое. Лицо чуть выпуклое, чтобы было удобнее брать аккорды.' },
   nut: { about: 'Здесь начинается звучащая часть струны. Пропилы держат расстояние между струнами.' },
+  carbon: { one: 'Карбоновый стержень', about: 'Два стержня вклеены в гриф по бокам от анкера. С ними он жёстче и меньше гнётся от струн и погоды.' },
   truss: { about: 'Стальной стержень внутри грифа. Его подтягивают, если гриф прогнулся под струнами.' },
   logo: { about: 'Знак мастера на голове грифа.' },
   overlay: { about: 'Тонкая дощечка, лицо головы грифа.' },

@@ -33,6 +33,7 @@ const LAY = [
   [/^Dot/, 'long', row(205, -4, 13, -15, 6), [0, 0, 0], 0, n => n],
   [/^SideDot/, 'long', row(205, -44, 11), [0, 0, 0], 0, n => n],
   [/^Fingerboard/, 'long', [-70, 2], [0, 0, 0]],
+  [/^Carbon/, 'long', i => [-82, -99 - i * 26], [0, 0, 0], 0, n => n],
   [/^Truss/, 'long', [-82, -112], [0, 0, 0]],
   [/^Insert/, 'small', row(262, -84, 17, -18, 2), [0, 0, 0], 0, n => n],
   [/^Neck$/, 'long', [0, 92], [90, 0, 0]],
@@ -103,11 +104,13 @@ function roomLight(renderer) {
 
 const GRID = [512, 452];
 /** Цвет фона в точке экрана p, 0…1. Второе число — место для мелкой ряби, которая не даёт плавному переходу идти ступенями */
-export const GLOW = `vec3 glow(vec2 p,vec2 n){float r=fract(sin(dot(n,vec2(12.9898,78.233)))*43758.5453);return (mix(vec3(36.,31.,26.),vec3(2.),smoothstep(0.,.72,distance(p,vec2(.5))))+r-.5)/255.;}
+/** Цвет свечения за верстаком, его задаёт тема */
+export const haze = { value: new THREE.Vector3(36, 31, 26) };
+export const GLOW = `uniform vec3 uHaze;vec3 glow(vec2 p,vec2 n){float r=fract(sin(dot(n,vec2(12.9898,78.233)))*43758.5453);return (mix(uHaze,vec3(2.),smoothstep(0.,.72,distance(p,vec2(.5))))+r-.5)/255.;}
 `;
 export class Bench {
   constructor(renderer) {
-    this.renderer = renderer; const F = this.frame = new THREE.Group(); F.visible = false; this.uniforms = { uRoom: { value: 0 }, uShade: { value: null }, uWood: { value: null }, uWoodN: { value: null }, uView: { value: new THREE.Vector2(1, 1) } };
+    this.renderer = renderer; const F = this.frame = new THREE.Group(); F.visible = false; this.uniforms = { uHaze: haze, uRoom: { value: 0 }, uShade: { value: null }, uWood: { value: null }, uWoodN: { value: null }, uView: { value: new THREE.Vector2(1, 1) } };
     this.ready = Promise.all([['top', 1], ['top-n', 0]].map(([n, srgb]) => new THREE.TextureLoader().loadAsync(`assets/bench/${n}.webp`).then(t => { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }))).then(([a, b]) => { this.uniforms.uWood.value = a; this.uniforms.uWoodN.value = b; this.env = roomLight(renderer); });
     // взгляд сверху: по нему считается, на что ложится деталь и где под ней тень
     const cam = this.cam = new THREE.OrthographicCamera(-TOP.w / 2, TOP.w / 2, TOP.d / 2, -TOP.d / 2, 1, 1100); cam.position.z = 1000; cam.layers.set(2); F.add(cam);

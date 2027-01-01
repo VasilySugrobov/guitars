@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { loadParts, purfStrip, rosetteRing, strapButton } from './model.js';
 import { createLook, shared } from './materials.js';
-import { Bench, plan, put, spot, share, TOP } from './bench.js';
+import { Bench, plan, put, spot, share, haze, TOP } from './bench.js';
 import { Hand } from './hand.js';
 import { Build, Mark } from './build.js';
 import { LOOKS, FIXED, GROUPS, lookOf, baseName, offsetOf, shellOf, cutOf } from './catalog.js';
@@ -39,13 +39,13 @@ const ROOM = { bench: { tilt: 31 }, whole: { tilt: 36, built: true }, work: { ti
 const LAMP = [420, 520, 1750], FOV = 24, WIDE = 33;
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/** Студия, которая отражается в лаке: тёплый свет справа, холодная полоса слева, мягкое окно сверху */
-export function studio(renderer) {
+/** Студия, которая отражается в лаке: тёплый свет справа, полоса в цвете темы слева, мягкое окно сверху */
+export function studio(renderer, pane = '#5b8dff') {
   const s = new THREE.Scene(); s.background = new THREE.Color(.045, .048, .06);
   const panel = (c, k, w, h, p) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(k), side: THREE.DoubleSide })); m.position.set(...p); m.lookAt(0, 0, 0); s.add(m); };
   panel('#fff4e6', 9, 7, 3, [1.5, 8, 3]);
   panel('#ffd3a0', 7, 2.4, 7, [9, 2, 1.5]);
-  panel('#5b8dff', 4.5, 1.3, 8, [-9, .5, -1.5]);
+  panel(pane, 4.5, 1.3, 8, [-9, .5, -1.5]);
   panel('#e8eeff', .3, 7, 5, [-7.5, 8, 7]);
   panel('#fff0dc', .42, 14, 9, [2, -2, 12]);
   panel('#5a4a44', 1.9, 12, 12, [0, -9, 0]);
@@ -304,6 +304,11 @@ export class Stage extends EventTarget {
     if (dark) { s.environmentRotation.setFromQuaternion(this.q.clone().multiply(F.quaternion)); }
     const see = p => p.applyMatrix4(F.matrix).sub(this.pivot).applyQuaternion(this.q).add(this.root.position), lamp = see(V(...LAMP)), on = see(V(0, this.bench.turned ? 60 : -20, 0));
     key.position.lerp(lamp, R); key.target.position.set(40, 60, 0).lerp(on, R); key.angle = lerp(key.angle, this.bench.turned ? .72 : .66, R); key.shadow.camera.near = lerp(150 * k, 500, R); key.shadow.camera.far = lerp(3200 * k, 3600, R); key.shadow.normalBias = lerp(.6, 1, R);
+  }
+  /** Подсветка в цветах темы */
+  tint({ rim, warm, pane, tint, haze: h }) {
+    this.rim.color.set(rim); this.warm.color.set(warm); shared.uTint.value.set(...tint); haze.value.set(...h); const old = this.studio; this.studio = studio(this.renderer, pane);
+    if (this.scene.environment === old) this.scene.environment = this.studio; old.dispose(); if (this.holding.part) this.holding.dirty = true; this.invalidate();
   }
   /** Дрожание струны 1…6 */
   pluck(n, delay = 0, power = .5) { if (reduced.matches) return; (this.plucks ??= [])[n - 1] = performance.now() + delay * 1000; (this.force ??= [])[n - 1] = .7 + power * 1.4; this.invalidate(); }

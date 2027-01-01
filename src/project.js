@@ -2,15 +2,11 @@
 import { Pdf } from './pdf.js';
 import { drawSwatches } from './swatches.js';
 import { STEPS, SHAPES, LOOKS } from './catalog.js';
+import { night, sheet } from './themes.js';
 import { t, lang, number, date, low } from './lang.js';
 
-const INK = '#0b0d12', DIM = '#626775', RULE = '#d5d9e2', BLUE = '#1f62e0', W = 297, H = 210;
+const INK = '#0b0d12', DIM = '#626775', RULE = '#d5d9e2', W = 297, H = 210;
 const mm = v => number(Math.round(v * 100 + 1e-6) / 100, { maximumFractionDigits: 2 }), pause = () => new Promise(r => setTimeout(r, 30));
-/** Тёмный фон сайта со свечением: для снимка и тёмных листов */
-export function backdrop(g, w, h) {
-  g.fillStyle = '#030407'; g.fillRect(0, 0, w, h);
-  for (const [x, y, r, c] of [[0, .8, .6, '#03204d'], [.77, 0, .4, '#3b2a1d']]) { const a = g.createRadialGradient(w * x, h * y, 0, w * x, h * y, w * r); a.addColorStop(0, c); a.addColorStop(1, 'transparent'); g.fillStyle = a; g.fillRect(0, 0, w, h); }
-}
 const white = (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); };
 const font = u => fetch(new URL('../assets/fonts/pdf/' + u, import.meta.url)).then(r => { if (!r.ok) throw new Error(u); return r.arrayBuffer(); });
 
@@ -29,7 +25,8 @@ export async function makeProject({ config, d, stage }) {
   const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(looks.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
   const doc = new Pdf({ title: t('Проект гитары {0}', shape.name), lang, width: W, height: H, fonts: { r, b } }), logo = document.querySelector('#logo path').getAttribute('d');
   const small = Math.min(screen.width, screen.height) < 600 ? .6 : 1, px = v => Math.round(v * 9.5 * small);      // около 240 точек на дюйм
-  const shot = async (view, w, h, o = {}) => { await pause(); return stage.render(view, px(w), px(h), { paint: backdrop, ...o }); };
+  const shot = async (view, w, h, o = {}) => { await pause(); return stage.render(view, px(w), px(h), { paint: night, ...o }); };
+  const { base, accent: BLUE } = sheet();
   const mark = (x, y, color, k = .42) => doc.path(logo, x, y, k, color);
   const title = s => { doc.text(s, 16, 26, { size: 24, font: 'b', color: INK }); mark(W - 16 - 26 * .36, 14.5, INK, .36); };
 
@@ -40,7 +37,7 @@ export async function makeProject({ config, d, stage }) {
   doc.text(date(new Date()), W - 16, 193.5, { size: 13, color: '#c3c6cf', align: 1 });
 
   // 2. Виды
-  doc.page(); doc.rect(0, 0, W, H, '#030407'); const L = 184, R = W - L - 1, half = (H - 1) / 2;
+  doc.page(); doc.rect(0, 0, W, H, base); const L = 184, R = W - L - 1, half = (H - 1) / 2;
   const plate = async (view, x, y, w, h, name, o) => { doc.image(await shot(view, w, h, o), x, y, w, h); doc.text(name, x + 8, y + h - 7, { size: 10.5, color: '#ffffff' }); };
   await plate({ pose: 'rear', at: [590, 0, -60], span: [450, 540] }, 0, 0, L, H, t('Вид сзади')); await plate('hole', L + 1, 0, R, half, t('Розетка')); await plate('head', L + 1, half + 1, R, half, t('Голова'), { free: [.05, .04, .9, .92] });
 
@@ -78,6 +75,6 @@ export async function makeProject({ config, d, stage }) {
   let y = table(x0, 41, t('Комплектация'), [[t('Форма корпуса'), shape.name], ...opts.map(s => [s.spec, of(s.id).name])]);
   table(x0, y, t('Голова'), [[t('Длина'), mm(d.head[0]) + u], [lang === 'en' ? t('Ширина головы вверху') : 'Ширина вверху', mm(d.head[1]) + u], [t('Толщина'), t('{0} мм и накладка 2 мм', mm(d.head[2]))], [t('Угол'), mm(d.head[3]) + '°']]);
   y = table(x0 + col + 12, 41, t('Гриф'), [[t('Мензура'), mm(d.scale) + u], [t('Лады'), t('{0}, до корпуса {1}', d.frets, d.join)], [t('Ширина у порожка'), mm(d.nut) + u], [t('Ширина на 12-м ладу'), mm(d.w12) + u], [t('Толщина, 1-й и 9-й лад'), t('{0} и {1} мм', mm(Math.round(d.neck[0] * 10) / 10), mm(Math.round(d.neck[1] * 10) / 10))], [t('Радиус накладки'), mm(d.radius) + u], [t('Крепление'), t('болты M6, без клея')]]);
-  table(x0 + col + 12, y, t('Корпус'), [[t('Длина'), mm(d.body[0]) + u], [t('Ширина внизу'), mm(d.body[1]) + u], [t('Ширина в талии'), mm(d.body[2]) + u], [t('Ширина вверху'), mm(d.body[3]) + u], [t('Глубина у пятки'), mm(d.depth[0]) + u], [t('Глубина у хвоста'), mm(d.depth[1]) + u], [t('Толщина деки'), mm(d.thick[0]) + u], [t('Толщина дна'), mm(d.thick[1]) + u], [t('Толщина обечаек'), mm(d.thick[2]) + u], [t('Радиус деки'), mm(Math.round(d.dome[0])) + u], [t('Радиус дна'), mm(Math.round(d.dome[1])) + u], [t('Резонаторное отверстие'), mm(d.hole) + u], [t('Разнос струн на бридже'), mm(d.spread) + u], [t('Кнопки ремня'), t('на хвосте и на пятке')]]);
+  table(x0 + col + 12, y, t('Корпус'), [[t('Длина'), mm(d.body[0]) + u], [t('Ширина внизу'), mm(d.body[1]) + u], [t('Ширина в талии'), mm(d.body[2]) + u], [t('Ширина вверху'), mm(d.body[3]) + u], [t('Глубина у пятки'), mm(d.depth[0]) + u], [t('Глубина у хвоста'), mm(d.depth[1]) + u], [t('Толщина верхней деки'), mm(d.thick[0]) + u], [t('Толщина задней деки'), mm(d.thick[1]) + u], [t('Толщина обечаек'), mm(d.thick[2]) + u], [t('Радиус верхней деки'), mm(Math.round(d.dome[0])) + u], [t('Радиус задней деки'), mm(Math.round(d.dome[1])) + u], [t('Резонаторное отверстие'), mm(d.hole) + u], [t('Разнос струн на бридже'), mm(d.spread) + u], [t('Кнопки ремня'), t('на хвосте и на пятке')]]);
   return doc.blob();
 }
