@@ -126,11 +126,11 @@ vec3 pattern(){
     vec3 p=vec3(q.xy*.055,q.z*.05),w=vec3(gn(p*1.7+4.),gn(p*1.7+9.),0.)-.5;float n=fbm(p*vec3(.8,1.5,1.)+w*2.2,5,.55),m=fbm(p*vec3(3.,5.,1.)+w*3.+31.,4,.55);
     float a=smoothstep(.60,.67,n+.10*(m-.5)),b=smoothstep(.655,.70,m);vec3 c=mix(uC[0],uC[1],smoothstep(.50,.62,n));c=mix(c,mix(uC[2],uC[3],smoothstep(.4,.6,m)),max(a,b*.85));return c;
   }
-  if(uKind==4){      // белый перламутр точек и знака
-    vec3 v=normalize(vViewPosition)*normalMatrix;vec3 w=rnd3(int(floor(q.x/14.)*7.+floor(q.y/14.)));vec2 e=vec2(cos(w.x*3.14),sin(w.x*3.14));float n=.55*gn(vec3(dot(q.xy,e)*.22,dot(q.xy,vec2(-e.y,e.x))*2.6,1.))+.45*gn(vec3(q.xy*.2,4.));
-    return uC[0]*(.80+.34*n)*(1.+.09*cos(6.2831853*(n*1.6+dot(v,vec3(.8,.5,0.))+vec3(0.,.33,.67))));
+  if(uKind==4){      // белый перламутр точек на накладке: у каждой точки свой кусок, границы кусков проходят между ними
+    vec3 v=normalize(vViewPosition)*normalMatrix;vec3 w=rnd3(int(floor((q.x-11.0)/29.0)*7.+floor(q.y/14.+.5)));vec2 e=vec2(cos(w.x*3.14),sin(w.x*3.14));float n=.55*gn(vec3(dot(q.xy,e)*.22,dot(q.xy,vec2(-e.y,e.x))*2.6,1.))+.45*gn(vec3(q.xy*.2,4.));
+    return uC[0]*(.52+.72*n)*(1.+.20*cos(6.2831853*(n*1.9+w.z+dot(v,vec3(.8,.5,0.))+vec3(0.,.33,.67))));
   }
-  if(uKind==11)return shard(q.xy,int(floor(q.x/9.)*5.+floor(q.y/9.+.5))+4000);      // ромбики на накладке
+  if(uKind==11)return shard(q.xy,int(floor(q.x/9.)*5.+floor(q.y/9.+.5))+4000);      // кусочки раковины абалон
   if(uKind>5||uKind==3){
     #ifdef MINI
       if(uKind==3||uKind>8){vec2 t=vec2(q.y,q.x+114.)*.17+vec2(330.,0.);return mix(purfling(t),uC[0],step(2.8,abs(t.y)));}
