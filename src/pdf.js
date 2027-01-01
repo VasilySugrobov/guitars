@@ -31,8 +31,8 @@ class Font {
 
 export class Pdf {
   /** fonts: { имя: ArrayBuffer файла TrueType } */
-  constructor({ title, width, height, fonts }) {
-    Object.assign(this, { title, W: width, H: height, pages: [], images: [] }); this.fonts = Object.fromEntries(Object.entries(fonts).map(([k, b]) => [k, new Font(b, 'Onest-' + k)]));
+  constructor({ title, width, height, fonts, lang = 'ru' }) {
+    Object.assign(this, { title, lang, W: width, H: height, pages: [], images: [] }); this.fonts = Object.fromEntries(Object.entries(fonts).map(([k, b]) => [k, new Font(b, 'Onest-' + k)]));
   }
   page() { this.pages.push(this.ops = []); return this; }
   #y(y) { return f((this.H - y) * MM); }
@@ -69,7 +69,7 @@ export class Pdf {
     }
     const res = add(`<< /Font << ${fo.join(' ')} >> /XObject << ${im.join(' ')} >> >>`), kids = [];
     for (const ops of this.pages) { const c = add(await pack('', enc(ops.join('\n')))); kids.push(add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(this.W * MM)} ${f(this.H * MM)}] /Resources ${res} 0 R /Contents ${c} 0 R >>`) + ' 0 R'); }
-    obj[0] = '<< /Type /Catalog /Pages 2 0 R /Lang (ru) /ViewerPreferences << /DisplayDocTitle true >> >>'; obj[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
+    obj[0] = `<< /Type /Catalog /Pages 2 0 R /Lang (${this.lang}) /ViewerPreferences << /DisplayDocTitle true >> >>`; obj[1] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${kids.length} >>`;
     const info = add(`<< /Title ${utf(this.title)} /Author ${utf('Vasily Sugrobov')} >>`), out = [enc('%PDF-1.7\n%\xe2\xe3\xcf\xd3\n')], at = []; let n = out[0].length; const put = b => { out.push(b); n += b.length; };
     obj.forEach((o, i) => { at.push(n); put(enc(`${i + 1} 0 obj\n`)); put(typeof o === 'string' ? enc(o) : o); put(enc('\nendobj\n')); });
     const x = n; put(enc(`xref\n0 ${obj.length + 1}\n0000000000 65535 f \n${at.map(v => String(v).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${obj.length + 1} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${x}\n%%EOF`));

@@ -5,7 +5,7 @@
   --edge: clamp(16px, 3vw, 44px); --r: 10px; color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; }
-[hidden] { display: none !important; }
+[hidden] { display: none !important; } .wait body { visibility: hidden; }
 html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 body { font: 400 15px/1.4 Onest, system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
   background: radial-gradient(60% 70% at -6% 78%, #03204d 0, #02102a 38%, transparent 76%), radial-gradient(34% 42% at 77% -4%, #3b2a1d 0, transparent 100%), radial-gradient(50% 60% at 104% 74%, #1a120c 0, transparent 100%), #030407; }
@@ -24,6 +24,7 @@ canvas:focus-visible { outline-offset: -3px; }
 .modes button:hover, .modes [aria-current] { color: var(--ink); }
 .bar .tools { justify-self: end; display: flex; align-items: center; gap: 6px; }
 .icon { width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--r); transition: background .2s; }
+.lang { font-size: 13px; font-weight: 500; letter-spacing: .02em; }
 .icon:hover { background: rgb(255 255 255 / .1); }
 .icon svg { width: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
 .solid { min-height: 44px; padding: 0 20px; border-radius: var(--r); background: #fff; color: #07080b; font-weight: 500; white-space: nowrap; transition: background .2s; }
@@ -126,7 +127,7 @@ dt { color: var(--dim); } dd { text-align: right; font-weight: 500; }
 
 @media (max-width: 820px) {
   .bar { grid-template-columns: auto 1fr auto; padding: 0 12px; height: 50px; gap: 6px; border-radius: 0 0 14px 14px; } .modes { justify-self: center; gap: 0; } .modes button { padding: 10px 6px; font-size: 14px; } .brand { width: 28px; height: 30px; }
-  #shot { display: none; } .modes { gap: 6px; } .modes button { font-size: 14px; } .modes button::after { bottom: 5px; } .icon svg { width: 21px; } .tools .solid { display: none; } .tools .next { margin: 0; padding: 0; width: 38px; min-height: 38px; display: grid; place-items: center; background: #fff; color: #07080b; } .tools .next svg { display: block; } .tools .next span { display: none; } dialog { padding: 22px 18px; } dd { white-space: nowrap; } .row { flex-wrap: wrap; gap: 10px; bottom: -22px; margin: 0 -18px -22px; padding: 12px 18px 18px; } .row .next { flex: 1; } .row .solid { flex: 1 0 100%; order: -1; }
+  #shot { display: none; } .bar .tools { gap: 2px; } .icon { width: 34px; height: 38px; } .tools .lang { width: 30px; } .icon + .next { margin-left: 2px; } .modes { gap: 2px; } .modes button { font-size: 14px; } .modes button::after { bottom: 5px; } .icon svg { width: 21px; } .tools .solid { display: none; } .tools .next { margin: 0; padding: 0; width: 38px; min-height: 38px; display: grid; place-items: center; background: #fff; color: #07080b; } .tools .next svg { display: block; } .tools .next span { display: none; } dialog { padding: 22px 18px; } dd { white-space: nowrap; } .row { flex-wrap: wrap; gap: 10px; bottom: -22px; margin: 0 -18px -22px; padding: 12px 18px 18px; } .row .next { flex: 1; } .row .solid { flex: 1 0 100%; order: -1; }
   /* на узком экране слева места нет: меню внизу, шаги листаются вбок */
   .panel { left: 10px; right: 10px; top: auto; bottom: max(10px, env(safe-area-inset-bottom)); width: auto; }
   #config { padding: 0; overflow: visible; }
@@ -142,6 +143,8 @@ dt { color: var(--dim); } dd { text-align: right; font-weight: 500; }
   .parts { display: none; } .picked { min-height: 0; padding: 0 12px 10px; font-size: 12px; line-height: 1.35; gap: 8px; } .picked b { font-size: 14.5px; } .picked .next { min-height: 34px; font-size: 13px; }
   .split { gap: 2px 8px; padding: 9px 10px 4px; } .split .solid, .split .next { min-height: 36px; font-size: 13.5px; } .split input { height: 30px; }
 }
+@media (max-width: 379px) { .modes { gap: 0; } .modes button { font-size: 12.5px; padding: 10px 4px; } }
+@media (max-width: 345px) { #share { display: none; } }
 /* На компьютере меню занимает около трёх четвертей обычного размера, чтобы не закрывать гитару */
 @media (min-width: 821px) {
   .bar { height: 50px; border-radius: 0 0 14px 14px; font-size: 13px; } .bar .brand { width: 32px; height: 33px; } .modes button { padding: 8px 7px; } .modes button::after { bottom: 4px; left: 7px; right: 7px; }

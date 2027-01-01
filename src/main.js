@@ -3,11 +3,12 @@ import { drawSwatches } from './swatches.js';
 import { board } from './materials.js';
 import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS } from './catalog.js';
 import { makeProject, backdrop } from './project.js';
+import { t, lang, setLang, follow, number, low } from './lang.js';
 import { pluck, voice, near, prepare, SCALE } from './sound.js';
 
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
-const low = s => s[0].toLowerCase() + s.slice(1), mm = v => v.toLocaleString('ru', { maximumFractionDigits: 2 });
+const mm = v => number(v, { maximumFractionDigits: 2 });
 const ARROW = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12M9.5 3.5 14 8l-4.5 4.5"/></svg>';
 const EMPTY = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const EYE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -23,12 +24,13 @@ function read() {
 const touch = matchMedia('(hover: none)');
 let config = read(), step = 0, stage, info = { outlines: {}, om: null }, chips = new Map(), toastT = 0;
 const nameOf = (s, v = config[s.id]) => s.options ? LOOKS[v].name : SHAPES.find(x => x.id === v).name;
-const status = t => { $('status').textContent = t; $('status').style.opacity = t ? 1 : 0; };
-const toast = (t, ms = 2600) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms); };
+const status = s => { $('status').textContent = s; $('status').style.opacity = s ? 1 : 0; };
+const toast = (s, ms = 2600) => { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms); };
 
 // ---------- панель выбора ----------
 // первый раздел — готовые сочетания, дальше по одному на каждую деталь
-const TABS = [{ id: 'set', tab: 'Сочетания' }, ...STEPS], preset = c => PRESETS.find(p => Object.keys(p.set).every(k => p.set[k] === c[k]));
+const TABS = [{ id: 'set', tab: 'Сочетания' }, ...STEPS]; follow(TABS, SHAPES, PRESETS, GROUPS, Object.values(LOOKS));
+const preset = c => PRESETS.find(p => Object.keys(p.set).every(k => p.set[k] === c[k]));
 const itemsOf = s => s.id === 'set' ? PRESETS : s.options ? s.options.map(id => ({ id, ...LOOKS[id] })) : SHAPES;
 const chosen = s => s.id === 'set' ? preset(config)?.id : config[s.id];
 const change = (s, id) => s.id === 'set' ? PRESETS.find(p => p.id === id).set : { [s.id]: id };
@@ -60,7 +62,7 @@ function open(i) {
   const box = $('swatches'); box.classList.toggle('shapes', s.id === 'shape'); box.style.setProperty('--n', n > 4 ? 3 : 2); box.style.setProperty('--h', n > 2 ? '62px' : '112px');
   box.replaceChildren(...items.map(o => {
     const input = el('input', { type: 'radio', name: s.id, value: o.id, checked: chosen(s) === o.id, disabled: !!o.soon, onchange: () => choose(s, o.id) });
-    const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: 'Скоро' }));
+    const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: t('Скоро') }));
     const l = el('label', { className: 'swatch' }, input, chipOf(s, o), name);
     if (s.id !== 'shape') { l.onpointerenter = e => e.pointerType === 'mouse' && preview(s, o.id); l.onpointerleave = () => preview(); }
     return l;
@@ -68,9 +70,9 @@ function open(i) {
   box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   if (stage?.ready && s.id === 'gear') for (const o of items) stage.prepare(o.id).catch(() => {});
   if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
-  $('next').innerHTML = i < TABS.length - 1 ? `Далее: ${TABS[i + 1].tab} ${ARROW}` : 'Спецификация';
+  $('next').innerHTML = i < TABS.length - 1 ? `${t('Далее')}: ${TABS[i + 1].tab} ${ARROW}` : t('Спецификация');
 }
-const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || (touch.matches ? 'Своё сочетание. Нажмите на готовое, чтобы выбрать его.' : 'Своё сочетание. Наведите на готовое, чтобы примерить его.'); };
+const note = (id = chosen(TABS[step])) => { $('note').textContent = itemsOf(TABS[step]).find(x => x.id === id)?.note || t(touch.matches ? 'Своё сочетание. Нажмите на готовое, чтобы выбрать его.' : 'Своё сочетание. Наведите на готовое, чтобы примерить его.'); };
 // Примерка: навели на доску — гитара её показывает, увели — вернулась к выбранному
 let trying = 0, tried = false;
 // корпус и колки — отдельные файлы с деталями, остальное меняет только материал
@@ -87,15 +89,15 @@ function preview(s, id) {
 const save = () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); voice(config.top, config.body); note(); labels(); };
 async function choose(s, id) {
   clearTimeout(trying); tried = false; const before = config; config = { ...config, ...change(s, id) }; save(); if (!stage?.ready) return;
-  const back = t => { config = before; save(); open(step); show(config).catch(() => {}); toast(t); };
+  const back = s => { config = before; save(); open(step); show(config).catch(() => {}); toast(s); };
   const what = { shape: 'Этот корпус не загрузился', gear: 'Эти колки не загрузились' }[s.id] || 'Снимок этого дерева не загрузился', mine = config;
-  return show(config, s.id === 'shape' ? 0 : 420).catch(() => config === mine && back(what + '. Проверьте соединение и выберите ещё раз.'));
+  return show(config, s.id === 'shape' ? 0 : 420).catch(() => config === mine && back(`${t(what)}. ${t('Проверьте соединение и выберите ещё раз.')}`));
 }
 $('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
 
 // ---------- ракурсы ----------
 const VIEWLIST = [['hero', 'Общий'], ['front', 'Спереди'], ['back', 'Сзади'], ['side', 'Сбоку'], ['head', 'Голова'], ['board', 'Накладка'], ['body', 'Корпус'], ['hole', 'Розетка']];
-const viewButtons = VIEWLIST.map(([id, t]) => el('button', { type: 'button', textContent: t, onclick: () => stage?.ready && stage.go(id) }));
+const viewButtons = VIEWLIST.map(([id, s]) => el('button', { type: 'button', textContent: t(s), onclick: () => stage?.ready && stage.go(id) }));
 $('views').append(...viewButtons);
 // прозрачность: кнопка включает, ползунок регулирует; в нуле она выключается сама
 let glass = .7;
@@ -114,19 +116,19 @@ $('stage').addEventListener('pointerdown', () => drawer(false));      // наж�
 $('glass').oninput = e => stage?.ready && ghost(+e.target.value, 0);
 // звук: струна, которую задели, звучит и дрожит. Лад — то место накладки, где её прижали; за накладкой струна открытая
 const fretAt = x => { const f = Math.ceil(-12 * Math.log2(1 - x / SCALE)); return f > 20 ? 0 : f; };
-$('share').onclick = async () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); try { await navigator.clipboard.writeText(location.href); toast('Ссылка на эту гитару скопирована'); } catch { toast('Скопируйте ссылку из адресной строки'); } };
+$('share').onclick = async () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); try { await navigator.clipboard.writeText(location.href); toast(t('Ссылка на эту гитару скопирована')); } catch { toast(t('Скопируйте ссылку из адресной строки')); } };
 function marks(free) { viewButtons.forEach((b, i) => b.setAttribute('aria-pressed', !free && VIEWLIST[i][0] === stage.view)); }
 
 // ---------- подписи с выносными линиями ----------
 const LABELS = [
-  { step: 'neck', text: 'Гриф', dx: 92, dy: 78, at: [[[205, 25, -5], [0, 1, .1]], [[205, 0, -16], [0, 0, -1]], [[205, -25, -5], [0, -1, 0]]] },
-  { step: 'body', text: 'Корпус', dx: -104, dy: 4, at: [[[575, 119, -50], [.1, 1, 0], 110, 84], [[812, -120, -55], [.6, -.8, 0]], [[770, 60, -109], [0, 0, -1]]] },
-  { step: 'top', text: 'Дека', dx: -74, dy: -96, at: [[[745, -140, -5], [0, 0, 1]]] },
+  { step: 'neck', dx: 92, dy: 78, at: [[[205, 25, -5], [0, 1, .1]], [[205, 0, -16], [0, 0, -1]], [[205, -25, -5], [0, -1, 0]]] },
+  { step: 'body', dx: -104, dy: 4, at: [[[575, 119, -50], [.1, 1, 0], 110, 84], [[812, -120, -55], [.6, -.8, 0]], [[770, 60, -109], [0, 0, -1]]] },
+  { step: 'top', dx: -74, dy: -96, at: [[[745, -140, -5], [0, 0, 1]]] },
 ];
 for (const l of LABELS) { l.el = el('span'); l.path = svg('path', {}); $('callouts').append(l.el); $('leads').append(l.path); }
 function labels() {
-  TABS.forEach((s, i) => { const [t, m] = tabs[i].children, c = s.options && chips.get(config[s.id]); t.textContent = s.id === 'set' ? preset(config)?.name || 'Своё' : nameOf(s); m.hidden = !c; if (c) { m.src = c; m.classList.toggle('metal', LOOKS[config[s.id]].metal !== undefined); } });
-  for (const l of LABELS) { l.el.textContent = `${l.text}: ${low(nameOf(STEPS.find(s => s.id === l.step)))}`; l.w = l.el.offsetWidth; } stage?.invalidate();
+  TABS.forEach((s, i) => { const [v, m] = tabs[i].children, c = s.options && chips.get(config[s.id]); v.textContent = s.id === 'set' ? preset(config)?.name || t('Своё') : nameOf(s); m.hidden = !c; if (c) { m.src = c; m.classList.toggle('metal', LOOKS[config[s.id]].metal !== undefined); } });
+  for (const l of LABELS) { const s = STEPS.find(s => s.id === l.step); l.el.textContent = `${s.tab}: ${low(nameOf(s))}`; l.w = l.el.offsetWidth; } stage?.invalidate();
 }
 function place() {
   const hero = document.body.dataset.mode === 'config' && stage.explode < .02 && !stage.turned && ['hero', 'front', 'back', 'side'].includes(stage.view), W = innerWidth, edge = $('panel').getBoundingClientRect().right;
@@ -151,14 +153,14 @@ function shop() {
   if (!stage?.ready) return;
   for (const [id, li] of rows) {
     const g = stage.groups.get(id); li.classList.toggle('sel', stage.selected === id); li.classList.toggle('hot', stage.over === id); li.classList.toggle('away', g.hidden);
-    li.eye.title = g.hidden ? 'Показать' : 'Спрятать'; li.eye.setAttribute('aria-label', `${li.eye.title}: ${low(g.name)}`);
+    li.eye.title = t(g.hidden ? 'Показать' : 'Спрятать'); li.eye.setAttribute('aria-label', `${li.eye.title}: ${low(g.name)}`);
   }
-  const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = E > .5 ? 'Собрать' : 'Разобрать'; $('reset').disabled = !stage.touched && E < .001;
+  const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = t(E > .5 ? 'Собрать' : 'Разобрать'); $('reset').disabled = !stage.touched && E < .001;
   const g = stage.selected && stage.groups.get(stage.selected);
-  if (!g) return $('picked').replaceChildren(el('div', { textContent: 'Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место. ' + (touch.matches ? 'Проведите по пустому месту, чтобы повернуть гитару, двумя пальцами приблизьте.' : 'За пустое место двигается вся гитара, нажатым колесом она вращается.') }));
+  if (!g) return $('picked').replaceChildren(el('div', { textContent: touch.matches ? `${t('Потяните за деталь пальцем, чтобы отвести её в сторону. Двойное нажатие возвращает её на место.')} ${t('Проведите по пустому месту, чтобы повернуть гитару, двумя пальцами приблизьте.')}` : `${t('Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место.')} ${t('За пустое место двигается вся гитара, нажатым колесом она вращается.')}` }));
   const list = g.meshes.filter(m => m.userData.used), b = list.reduce((a, m) => a.union(m.geometry.boundingBox), list[0].geometry.boundingBox.clone()), s = ['x', 'y', 'z'].map(k => b.max[k] - b.min[k]).sort((p, q) => q - p);
-  const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${list.length > 1 ? 'Габарит всех вместе' : 'Габарит'} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} мм.`);
-  const buttons = [act(g.hidden ? 'Показать' : 'Спрятать', () => hide(g.id))]; if (g.dragTo.length() > 1) buttons.unshift(act('Вернуть на место', () => { g.dragTo.set(0, 0, 0); stage.invalidate(); shop(); }));
+  const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${t(list.length > 1 ? 'Габарит всех вместе' : 'Габарит')} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} ${t('мм')}.`);
+  const buttons = [act(t(g.hidden ? 'Показать' : 'Спрятать'), () => hide(g.id))]; if (g.dragTo.length() > 1) buttons.unshift(act(t('Вернуть на место'), () => { g.dragTo.set(0, 0, 0); stage.invalidate(); shop(); }));
   $('picked').replaceChildren(text, ...buttons);
 }
 function mode(m) {
@@ -174,23 +176,23 @@ $('reset').onclick = () => { stage.home(); stage.select(null); stage.setExplode(
 
 // ---------- спецификация и снимок ----------
 function lines() {
-  const r = STEPS.map(s => [s.spec, nameOf(s)]), d = info.om;
-  if (d) r.push(['Мензура', mm(d.scale) + ' мм'], ['Лады', `${d.frets}, до корпуса ${d.join}`], ['Ширина грифа у порожка', mm(d.nut) + ' мм'], ['Корпус', `${mm(d.body[0])} × ${mm(d.body[1])} мм`], ['Глубина корпуса', `${mm(d.depth[0])}–${mm(d.depth[1])} мм`]);
+  const r = STEPS.map(s => [s.spec, nameOf(s)]), d = info.om, u = ' ' + t('мм');
+  if (d) r.push([t('Мензура'), mm(d.scale) + u], [t('Лады'), t('{0}, до корпуса {1}', d.frets, d.join)], [t('Ширина грифа у порожка'), mm(d.nut) + u], [t('Корпус'), `${mm(d.body[0])} × ${mm(d.body[1])}${u}`], [t('Глубина корпуса'), `${mm(d.depth[0])}–${mm(d.depth[1])}${u}`]);
   return r;
 }
-function spec() { $('specrows').replaceChildren(...lines().map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b })))); $('copy').textContent = 'Скопировать'; $('spec').showModal(); $('spec').scrollTop = 0; }
+function spec() { $('specrows').replaceChildren(...lines().map(([a, b]) => el('div', {}, el('dt', { textContent: a }), el('dd', { textContent: b })))); $('copy').textContent = t('Скопировать'); $('spec').showModal(); $('spec').scrollTop = 0; }
 $('openspec').onclick = spec; $('closespec').onclick = () => $('spec').close(); $('spec').onclick = e => e.target === $('spec') && $('spec').close();
-$('copy').onclick = async () => { try { await navigator.clipboard.writeText('Vasily Sugrobov\n' + lines().map(l => l.join(': ')).join('\n')); $('copy').textContent = 'Скопировано'; } catch { $('copy').textContent = 'Не удалось скопировать'; } };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText('Vasily Sugrobov\n' + lines().map(l => l.join(': ')).join('\n')); $('copy').textContent = t('Скопировано'); } catch { $('copy').textContent = t('Не удалось скопировать'); } };
 // ---------- проект в PDF ----------
 let making = false;
 async function project() {
-  if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')], was = buttons.map(b => b.textContent); clearTimeout(trying); if (tried) { tried = false; await show(config); }
-  for (const b of buttons) { b.disabled = true; b.textContent = 'Собираю PDF…'; }
+  if (!stage?.ready || making || !info.om) return; making = true; const buttons = [$('project'), $('project2')]; clearTimeout(trying); if (tried) { tried = false; await show(config); }
+  for (const b of buttons) { b.disabled = true; b.textContent = t('Собираю PDF…'); }
   try {
-    const blob = await makeProject({ config: { ...config }, d: { ...info.om, outline: info.outlines.om }, stage }), a = el('a', { href: URL.createObjectURL(blob), download: `Гитара ${nameOf(STEPS[0])} ${new Date().toLocaleDateString('sv')}.pdf` });
-    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); if ($('spec').open) $('spec').close(); toast('Проект готов: PDF в загрузках');
-  } catch (e) { console.error(e); toast('Не получилось собрать PDF. Проверьте соединение и попробуйте ещё раз.', 5000); }
-  buttons.forEach((b, i) => { b.disabled = false; b.textContent = was[i]; }); making = false;
+    const blob = await makeProject({ config: { ...config }, d: { ...info.om, outline: info.outlines.om }, stage }), a = el('a', { href: URL.createObjectURL(blob), download: `${t('Гитара {0}', nameOf(STEPS[0]))} ${new Date().toLocaleDateString('sv')}.pdf` });
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); if ($('spec').open) $('spec').close(); toast(t('Проект готов: PDF в загрузках'));
+  } catch (e) { console.error(e); toast(t('Не получилось собрать PDF. Проверьте соединение и попробуйте ещё раз.'), 5000); }
+  buttons.forEach(b => { b.disabled = false; b.textContent = t('Создать проект'); }); making = false;
 }
 $('project').onclick = $('project2').onclick = project;
 $('shot').onclick = async () => {
@@ -206,12 +208,22 @@ function measure() {
   stage.resize(W <= 820 ? { x: 14, y: 90, w: W - 28, h: p.top - 90 - 34 } : { x, y: 66, w: W - x - 122, h: H - 66 - 64 });
 }
 
+// ---------- язык ----------
+function langButton() { const en = lang === 'en'; Object.assign($('lang'), { textContent: en ? 'RU' : 'EN', title: en ? 'Русский' : 'English' }); $('lang').setAttribute('aria-label', en ? 'Переключить на русский' : 'Switch to English'); $('lang').lang = en ? 'ru' : 'en'; }
+$('lang').onclick = () => {
+  if (making) return; setLang(lang === 'en' ? 'ru' : 'en'); langButton();
+  TABS.forEach((s, i) => { tabs[i].firstChild.data = s.tab; }); viewButtons.forEach((b, i) => { b.textContent = t(VIEWLIST[i][1]); });
+  for (const g of GROUPS) { rows.get(g.id).querySelector('.pick').textContent = g.name; const s = stage?.groups?.get(g.id); if (s) Object.assign(s, { name: g.name, mat: g.mat }); }
+  const at = $('swatches').scrollLeft; open(step); $('swatches').scrollLeft = at; labels(); shop();
+};
+langButton();
+
 async function start() {
   open(0); labels();
-  try { stage = new Stage($('stage')); } catch { return status('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.'); }
+  try { stage = new Stage($('stage')); } catch { return status(t('Браузер не смог включить трёхмерную графику. Обновите его или включите WebGL в настройках.')); }
   window.stage = stage; voice(config.top, config.body); stage.config = config; stage.view = 'hero';
   fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
-  try { await stage.load(config); } catch (e) { console.error(e); return status('Модель не загрузилась. Проверьте соединение и обновите страницу.'); }
+  try { await stage.load(config); } catch (e) { console.error(e); return status(t('Модель не загрузилась. Проверьте соединение и обновите страницу.')); }
   await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
   stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
@@ -219,7 +231,7 @@ async function start() {
   stage.addEventListener('tap', e => { if (stage.mode === 'shop') return stage.select(e.detail); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
   stage.addEventListener('string', e => { const { n, x, delay = 0, power = .5 } = e.detail, f = fretAt(x); pluck(n, f, delay, power, f ? 0 : x); stage.pluck(n, delay, power); });
   // на телефоне подсказок с мышью нет, поэтому один раз говорим словами
-  if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { toast('Проведите по струнам', 4000); localStorage.setItem('strum', 1); }, 2600);
+  if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { toast(t('Проведите по струнам'), 4000); localStorage.setItem('strum', 1); }, 2600);
   stage.addEventListener('near', e => near(fretAt(e.detail)));
   stage.addEventListener('twice', e => { if (stage.mode !== 'shop') return; stage.groups.get(e.detail).dragTo.set(0, 0, 0); stage.invalidate(); shop(); });
   addEventListener('resize', measure);
