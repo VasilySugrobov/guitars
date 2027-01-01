@@ -97,8 +97,12 @@ $('next').onclick = () => step < TABS.length - 1 ? open(step + 1) : spec();
 
 // ---------- ракурсы ----------
 const VIEWLIST = [['hero', 'Общий'], ['front', 'Спереди'], ['back', 'Сзади'], ['side', 'Сбоку'], ['head', 'Голова'], ['board', 'Накладка'], ['body', 'Корпус'], ['hole', 'Розетка']];
-const viewButtons = VIEWLIST.map(([id, s]) => el('button', { type: 'button', textContent: t(s), onclick: () => stage?.ready && stage.go(id) }));
-$('views').append(...viewButtons);
+const SHOPVIEWS = [['bench', 'Весь верстак'], ['above', 'Сверху'], ['plates', 'Дека и дно'], ['frames', 'Каркас'], ['long', 'Гриф'], ['small', 'Мелкие детали']];
+// у мастерской свои ракурсы: к местам на верстаке идём только по разложенным деталям
+const look = id => { if (!stage?.ready) return; if (stage.laid && id !== 'bench' && id !== 'above' && stage.explode < .98) stage.setExplode(1, 3000 * (1 - stage.explode)); stage.go(id); };
+const buttons = (list, shop) => list.map(([id, s]) => el('button', { type: 'button', textContent: t(s), hidden: shop, onclick: () => look(id) }));
+const viewButtons = buttons(VIEWLIST, false), shopButtons = buttons(SHOPVIEWS, true);
+$('views').append(...viewButtons, ...shopButtons);
 // прозрачность: кнопка включает, ползунок регулирует; в нуле она выключается сама
 let glass = .7;
 function ghost(v, ms) {
@@ -117,7 +121,7 @@ $('glass').oninput = e => stage?.ready && ghost(+e.target.value, 0);
 // звук: струна, которую задели, звучит и дрожит. Лад — то место накладки, где её прижали; за накладкой струна открытая
 const fretAt = x => { const f = Math.ceil(-12 * Math.log2(1 - x / SCALE)); return f > 20 ? 0 : f; };
 $('share').onclick = async () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); try { await navigator.clipboard.writeText(location.href); toast(t('Ссылка на эту гитару скопирована')); } catch { toast(t('Скопируйте ссылку из адресной строки')); } };
-function marks(free) { viewButtons.forEach((b, i) => b.setAttribute('aria-pressed', !free && VIEWLIST[i][0] === stage.view)); }
+function marks(free) { [[viewButtons, VIEWLIST], [shopButtons, SHOPVIEWS]].forEach(([B, L]) => B.forEach((b, i) => b.setAttribute('aria-pressed', !free && L[i][0] === stage.view))); }
 
 // ---------- подписи с выносными линиями ----------
 const LABELS = [
@@ -157,22 +161,27 @@ function shop() {
   }
   const E = stage.explode; $('explode').value = E; $('explode').style.setProperty('--p', E * 100 + '%'); $('toggle').textContent = t(E > .5 ? 'Собрать' : 'Разобрать'); $('reset').disabled = !stage.touched && E < .001;
   const g = stage.selected && stage.groups.get(stage.selected);
-  if (!g) return $('picked').replaceChildren(el('div', { textContent: touch.matches ? `${t('Потяните за деталь пальцем, чтобы отвести её в сторону. Двойное нажатие возвращает её на место.')} ${t('Проведите по пустому месту, чтобы повернуть гитару, двумя пальцами приблизьте.')}` : `${t('Потяните за деталь, чтобы отвести её в сторону. Двойное нажатие возвращает её на место.')} ${t('За пустое место двигается вся гитара, нажатым колесом она вращается.')}` }));
+  if (!g) return $('picked').replaceChildren(el('div', { textContent: touch.matches ? `${t('Двигайте детали по верстаку пальцем. Двойное нажатие возвращает деталь на место.')} ${t('Проведите по столу, чтобы повернуть его, двумя пальцами приблизьте.')}` : `${t('Двигайте детали по верстаку, их можно класть друг на друга. Двойное нажатие возвращает деталь на место.')} ${t('За пустое место двигается весь стол, нажатым колесом он вращается.')}` }));
   const list = g.meshes.filter(m => m.userData.used), b = list.reduce((a, m) => a.union(m.geometry.boundingBox), list[0].geometry.boundingBox.clone()), s = ['x', 'y', 'z'].map(k => b.max[k] - b.min[k]).sort((p, q) => q - p);
   const act = (textContent, onclick) => el('button', { type: 'button', className: 'next', textContent, onclick }), text = el('div', {}, el('b', { textContent: g.name }), `${material(g)}. ${t(list.length > 1 ? 'Габарит всех вместе' : 'Габарит')} ${s.map(v => mm(Math.round(v * 10) / 10)).join(' × ')} ${t('мм')}.`);
-  const buttons = [act(t(g.hidden ? 'Показать' : 'Спрятать'), () => hide(g.id))]; if (g.dragTo.length() > 1) buttons.unshift(act(t('Вернуть на место'), () => { g.dragTo.set(0, 0, 0); stage.invalidate(); shop(); }));
+  const buttons = [act(t(g.hidden ? 'Показать' : 'Спрятать'), () => hide(g.id))]; if (stage.shifted(g.id)) buttons.unshift(act(t('Вернуть на место'), () => { stage.putBack(g.id); shop(); }));
   $('picked').replaceChildren(text, ...buttons);
 }
-function mode(m) {
-  if (document.body.dataset.mode === m) return; const on = m === 'shop'; document.body.dataset.mode = stage.mode = m;
+let going = false;
+async function mode(m) {
+  if (document.body.dataset.mode === m || going) return; const on = m === 'shop'; going = true;
+  if (on) { const wait = setTimeout(() => toast(t('Готовлю верстак…'), 9000), 250); try { await stage.prepareBench(); } catch { going = false; return toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 4000); } finally { clearTimeout(wait); $('toast').classList.remove('on'); } }
+  going = false; document.body.dataset.mode = stage.mode = m;
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  $('shop').hidden = !on; $('config').hidden = on; stage.select(null); measure();
-  if (on) { stage.go('apart', 1500); stage.setExplode(1, 1900); } else { stage.home(); stage.setExplode(0, 1300); open(step); stage.go('hero', 1300); }
+  $('shop').hidden = !on; $('config').hidden = on; for (const b of viewButtons) b.hidden = on; for (const b of shopButtons) b.hidden = !on; $('views').scrollLeft = 0; stage.select(null);
+  // гитара опускается на верстак, и детали по очереди расходятся по своим местам
+  measure(); if (on) { stage.enter(true, 900); stage.go('bench', 1400); stage.setExplode(1, 3800); }
+  else { stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => stage?.ready && mode(b.dataset.go));
-$('toggle').onclick = () => stage.setExplode(stage.explode > .5 ? 0 : 1, 1700);
-$('explode').oninput = e => { stage.setExplode(+e.target.value); shop(); };
-$('reset').onclick = () => { stage.home(); stage.select(null); stage.setExplode(0, 1500); shop(); };
+$('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 3000); stage.setExplode(on ? 1 : 0, 3400); };
+$('explode').oninput = e => { if (stage.view === 'whole' && !stage.turned && +e.target.value > .04) stage.go('bench', 900); stage.setExplode(+e.target.value); shop(); };
+$('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 1600 * stage.explode); stage.setExplode(0, 3000 * stage.explode); shop(); };      // камера подходит к собранной гитаре
 
 // ---------- спецификация и снимок ----------
 function lines() {
@@ -212,7 +221,7 @@ function measure() {
 function langButton() { const en = lang === 'en'; Object.assign($('lang'), { textContent: en ? 'RU' : 'EN', title: en ? 'Русский' : 'English' }); $('lang').setAttribute('aria-label', en ? 'Переключить на русский' : 'Switch to English'); $('lang').lang = en ? 'ru' : 'en'; }
 $('lang').onclick = () => {
   if (making) return; setLang(lang === 'en' ? 'ru' : 'en'); langButton();
-  TABS.forEach((s, i) => { tabs[i].firstChild.data = s.tab; }); viewButtons.forEach((b, i) => { b.textContent = t(VIEWLIST[i][1]); });
+  TABS.forEach((s, i) => { tabs[i].firstChild.data = s.tab; }); viewButtons.forEach((b, i) => { b.textContent = t(VIEWLIST[i][1]); }); shopButtons.forEach((b, i) => { b.textContent = t(SHOPVIEWS[i][1]); });
   for (const g of GROUPS) { rows.get(g.id).querySelector('.pick').textContent = g.name; const s = stage?.groups?.get(g.id); if (s) Object.assign(s, { name: g.name, mat: g.mat }); }
   const at = $('swatches').scrollLeft; open(step); $('swatches').scrollLeft = at; labels(); shop();
 };
@@ -231,13 +240,13 @@ async function start() {
   stage.addEventListener('tap', e => { if (stage.mode === 'shop') return stage.select(e.detail); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
   stage.addEventListener('string', e => { const { n, x, delay = 0, power = .5 } = e.detail, f = fretAt(x); pluck(n, f, delay, power, f ? 0 : x); stage.pluck(n, delay, power); });
   // на телефоне подсказок с мышью нет, поэтому один раз говорим словами
-  if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { toast(t('Проведите по струнам'), 4000); localStorage.setItem('strum', 1); }, 2600);
+  if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { if (stage.mode === 'shop') return; toast(t('Проведите по струнам'), 4000); localStorage.setItem('strum', 1); }, 2600);
   stage.addEventListener('near', e => near(fretAt(e.detail)));
-  stage.addEventListener('twice', e => { if (stage.mode !== 'shop') return; stage.groups.get(e.detail).dragTo.set(0, 0, 0); stage.invalidate(); shop(); });
+  stage.addEventListener('twice', e => { if (stage.mode === 'shop') { stage.invalidate(); shop(); } });
   addEventListener('resize', measure);
   status(''); stage.explode = .5; stage.setExplode(0, 1900);
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
-  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); }, 60);
+  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); stage.prepareBench().catch(() => {}); }, 60);
 }
 addEventListener('hashchange', () => { const c = read(); config = c; voice(c.top, c.body); if (!stage?.ready) return; show(c).then(() => { open(step); labels(); }).catch(() => {}); });
 start();
