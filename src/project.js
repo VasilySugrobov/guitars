@@ -23,7 +23,7 @@ async function chip(url, look, w, h) {
 export async function makeProject({ config, d, stage }) {
   const shape = SHAPES.find(s => s.id === config.shape), cut = config.shape === 'om-cut', of = id => LOOKS[config[id]], opts = STEPS.filter(s => s.options), looks = opts.filter(s => s.id !== 'gear');
   const [r, b, chips] = await Promise.all([font('Onest-400.ttf'), font('Onest-600.ttf'), drawSwatches(stage, looks.map(s => config[s.id]).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]]), 2)]);
-  const doc = new Pdf({ title: t('Проект гитары {0}', shape.name), lang, width: W, height: H, fonts: { r, b } }), logo = document.querySelector('#logo path').getAttribute('d');
+  const doc = new Pdf({ title: t('Проект гитары {0}', shape.name), lang, width: W, height: H, fonts: { r, b } }), [logo, name] = ['logo', 'name'].map(id => document.querySelector(`#${id} path`).getAttribute('d'));
   const small = Math.min(screen.width, screen.height) < 600 ? .6 : 1, px = v => Math.round(v * 9.5 * small);      // около 240 точек на дюйм
   const shot = async (view, w, h, o = {}) => { await pause(); return stage.render(view, px(w), px(h), { paint: night, ...o }); };
   const { base, accent: BLUE } = sheet();
@@ -31,7 +31,7 @@ export async function makeProject({ config, d, stage }) {
   const title = s => { doc.text(s, 16, 26, { size: 24, font: 'b', color: INK }); mark(W - 16 - 26 * .36, 14.5, INK, .36); };
 
   // 1. Обложка
-  doc.page(); doc.image(await shot('hero', W, H, { free: [.04, .03, .93, .84] }), 0, 0, W, H); mark(16, 14, '#ffffff', .62);
+  doc.page(); doc.image(await shot('hero', W, H, { free: [.04, .03, .93, .84] }), 0, 0, W, H); mark(16, 14, '#ffffff', .62); doc.path(name, 37.5, 26.2, .099, '#ffffff');
   doc.text(t('Гитара {0}', shape.name), 16, 183, { size: 34, font: 'b', color: '#ffffff' });
   doc.text(`${of('top').name}, ${low(of('body').name)}, ${low(of('finish').name)}`, 16, 193.5, { size: 13, color: '#c3c6cf' });
   doc.text(date(new Date()), W - 16, 193.5, { size: 13, color: '#c3c6cf', align: 1 });

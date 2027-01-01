@@ -40,7 +40,10 @@ export class Pdf {
   line(x1, y1, x2, y2, color, w = .2) { this.ops.push(`${rgb(color)} RG ${f(w * MM)} w ${f(x1 * MM)} ${this.#y(y1)} m ${f(x2 * MM)} ${this.#y(y2)} l S`); }
   /** Контур SVG из команд M, L, C, Z */
   path(d, x, y, k, color) {
-    const out = []; for (const [, c, a] of d.matchAll(/([MLCZ])([^MLCZ]*)/g)) { const v = (a.match(/-?[\d.]+/g) || []).map((n, i) => i % 2 ? this.#y(y + n * k) : f((x + n * k) * MM)); out.push(v.join(' ') + { M: ' m', L: ' l', C: ' c', Z: ' h' }[c]); }
+    const out = []; let p = [0, 0]; for (let [, c, a] of d.matchAll(/([MLQCZ])([^MLQCZ]*)/g)) {
+      let n = (a.match(/-?[\d.]+/g) || []).map(Number); if (c === 'Q') { const [u, v, X, Y] = n; c = 'C'; n = [p[0] + (u - p[0]) * 2 / 3, p[1] + (v - p[1]) * 2 / 3, X + (u - X) * 2 / 3, Y + (v - Y) * 2 / 3, X, Y]; }      // в PDF есть только кубические кривые
+      if (n.length) p = n.slice(-2); out.push(n.map((n, i) => i % 2 ? this.#y(y + n * k) : f((x + n * k) * MM)).join(' ') + { M: ' m', L: ' l', C: ' c', Z: ' h' }[c]);
+    }
     this.ops.push(`${rgb(color)} rg ${out.join(' ')} f`);
   }
   /** canvas -> снимок; r — скругление углов, мм */
