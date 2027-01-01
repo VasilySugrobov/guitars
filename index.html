@@ -8,8 +8,8 @@
 <meta name="theme-color" content="#050608">
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="preload" href="assets/fonts/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=b12dc1bb">
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "./src/catalog.js": "./src/catalog.js?v=b12dc1bb", "./src/materials.js": "./src/materials.js?v=b12dc1bb", "./src/model.js": "./src/model.js?v=b12dc1bb", "./src/pdf.js": "./src/pdf.js?v=b12dc1bb", "./src/project.js": "./src/project.js?v=b12dc1bb", "./src/sound.js": "./src/sound.js?v=b12dc1bb", "./src/stage.js": "./src/stage.js?v=b12dc1bb", "./src/swatches.js": "./src/swatches.js?v=b12dc1bb" } }</script>
+<link rel="stylesheet" href="style.css?v=5dc241ee">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "./src/catalog.js": "./src/catalog.js?v=5dc241ee", "./src/materials.js": "./src/materials.js?v=5dc241ee", "./src/model.js": "./src/model.js?v=5dc241ee", "./src/pdf.js": "./src/pdf.js?v=5dc241ee", "./src/project.js": "./src/project.js?v=5dc241ee", "./src/sound.js": "./src/sound.js?v=5dc241ee", "./src/stage.js": "./src/stage.js?v=5dc241ee", "./src/swatches.js": "./src/swatches.js?v=5dc241ee" } }</script>
 <meta name="robots" content="noindex">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Vasily Sugrobov, акустические гитары">
@@ -43,7 +43,7 @@
 </header>
 
 <main>
-  <canvas id="stage" tabindex="0" role="application" aria-label="Трёхмерная модель гитары. Нажатое колесо мыши и стрелки вращают, левая кнопка перемещает, прокрутка, плюс и минус меняют масштаб."></canvas>
+  <canvas id="stage" tabindex="0" role="application" aria-label="Трёхмерная модель гитары. Нажатое колесо мыши и стрелки вращают, левая кнопка перемещает, прокрутка, плюс и минус меняют масштаб. Движение поперёк струн и клавиши от 1 до 6 играют на них."></canvas>
   <svg class="leads" id="leads" aria-hidden="true"></svg>
   <div class="callouts" id="callouts" aria-hidden="true"></div>
   <p class="status" id="status" role="status">Загружаем модель…</p>
@@ -61,6 +61,7 @@
   </div>
 
   <ul class="keys" aria-label="Управление мышью">
+      <li><svg viewBox="0 0 32 34" aria-hidden="true"><path d="M7 4v26M13 4v26M19 4v26M25 4v26"/><path class="go" d="M3 20.500c8-5 17-5 25-.5M24.500 16.500l3.800 3.600-4.800 1.900"/></svg>Играть</li>
       <li><svg viewBox="0 0 32 34" aria-hidden="true"><path class="on" d="M16 3v11H7v-2a9 9 0 0 1 9-9z"/><rect x="7" y="3" width="18" height="28" rx="9"/><path d="M7 14h18M16 3v11"/></svg>Двигать</li>
       <li><svg viewBox="0 0 32 34" aria-hidden="true"><rect x="7" y="3" width="18" height="28" rx="9"/><rect class="on" x="13.500" y="8" width="5" height="9" rx="2.500"/><path d="M3.500 12a14 14 0 0 0 0 10M1.500 19.500l2 2.700 2.600-2M28.500 22a14 14 0 0 0 0-10M30.500 14.500l-2-2.700-2.600 2"/></svg>Вращать</li>
       <li><svg viewBox="0 0 32 34" aria-hidden="true"><rect x="7" y="3" width="18" height="28" rx="9"/><rect class="on" x="14" y="10.500" width="4" height="7" rx="2"/><path d="M13.200 8.300 16 5.800l2.800 2.500M13.200 19.700l2.800 2.500 2.800-2.500"/></svg>Приближать</li>
@@ -93,13 +94,13 @@
   <svg class="brand" aria-hidden="true"><use href="#logo"/></svg>
   <h2 id="spectitle">Спецификация</h2>
   <dl id="specrows"></dl>
-  <p class="credits">Снимок пау-ферро: <a href="https://commons.wikimedia.org/wiki/File:Palisander,Santos_Holz.JPG" target="_blank" rel="noopener">Philipp Zinger</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>. Снимок перламутра: <a href="https://commons.wikimedia.org/wiki/File:Abalone_shell_(13785447153).jpg" target="_blank" rel="noopener">Paxson Woelber</a>, <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>. Оба обрезаны и перекрашены.</p>
+  <p class="credits">Снимок пау-ферро: <a href="https://commons.wikimedia.org/wiki/File:Palisander,Santos_Holz.JPG" target="_blank" rel="noopener">Philipp Zinger</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>. Снимок перламутра: <a href="https://commons.wikimedia.org/wiki/File:Abalone_shell_(13785447153).jpg" target="_blank" rel="noopener">Paxson Woelber</a>, <a href="https://creativecommons.org/licenses/by/2.0/" target="_blank" rel="noopener">CC BY 2.0</a>. Оба обрезаны и перекрашены. Звук струн: записи <a href="https://github.com/facebookincubator/Meta-open-sound" target="_blank" rel="noopener">Meta Steel Guitar</a>, CC0.</p>
   <div class="row"><button type="button" class="next" id="closespec" autofocus>Закрыть</button><button type="button" class="next" id="copy">Скопировать</button><button type="button" class="solid" id="project2">Создать проект</button></div>
 </dialog>
 
 <script>
 if (location.protocol === 'file:') document.getElementById('status').textContent = 'Браузер не открывает модель прямо из файла. Запустите «Открыть сайт.command» в папке Guitar Site.';
 </script>
-<script type="module" src="src/main.js?v=b12dc1bb"></script>
+<script type="module" src="src/main.js?v=5dc241ee"></script>
 </body>
 </html>

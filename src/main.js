@@ -3,7 +3,7 @@ import { drawSwatches } from './swatches.js';
 import { board } from './materials.js';
 import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS } from './catalog.js';
 import { makeProject, backdrop } from './project.js';
-import { pluck, voice, SCALE } from './sound.js';
+import { pluck, voice, near, prepare, SCALE } from './sound.js';
 
 const $ = id => document.getElementById(id), el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const NS = 'http://www.w3.org/2000/svg', svg = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
@@ -112,8 +112,8 @@ $('ghost').onclick = () => {
 };
 $('stage').addEventListener('pointerdown', () => drawer(false));      // нажали на гитару — ползунок спрятался, выбранное осталось
 $('glass').oninput = e => stage?.ready && ghost(+e.target.value, 0);
-// звук: нажатая струна звучит и дрожит
-const strike = (n, fret, at = 0, power = 1) => { pluck(n, fret, at, power); stage.pluck(n, at); };
+// звук: струна, которую задели, звучит и дрожит. Лад — то место накладки, где её прижали; за накладкой струна открытая
+const fretAt = x => { const f = Math.ceil(-12 * Math.log2(1 - x / SCALE)); return f > 20 ? 0 : f; };
 $('share').onclick = async () => { history.replaceState(null, '', '#' + new URLSearchParams(config)); try { await navigator.clipboard.writeText(location.href); toast('Ссылка на эту гитару скопирована'); } catch { toast('Скопируйте ссылку из адресной строки'); } };
 function marks(free) { viewButtons.forEach((b, i) => b.setAttribute('aria-pressed', !free && VIEWLIST[i][0] === stage.view)); }
 
@@ -217,12 +217,15 @@ async function start() {
   stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
   stage.addEventListener('hover', e => { const g = stage.groups.get(e.detail); $('stage').classList.toggle('hot', !!g && (stage.mode === 'shop' || STEPS.some(s => s.id === g.mat))); if (stage.mode === 'shop') shop(); });
   stage.addEventListener('tap', e => { if (stage.mode === 'shop') return stage.select(e.detail); const i = TABS.findIndex(s => s.id === stage.groups.get(e.detail)?.mat); if (i > 0) open(i); });
-  stage.addEventListener('string', e => { const { n, x } = e.detail, f = Math.ceil(-12 * Math.log2(1 - x / SCALE)); strike(n, f > 20 ? 0 : f); });
+  stage.addEventListener('string', e => { const { n, x, delay = 0, power = .5 } = e.detail, f = fretAt(x); pluck(n, f, delay, power, f ? 0 : x); stage.pluck(n, delay, power); });
+  // на телефоне подсказок с мышью нет, поэтому один раз говорим словами
+  if (touch.matches && !localStorage.getItem('strum')) setTimeout(() => { toast('Проведите по струнам', 4000); localStorage.setItem('strum', 1); }, 2600);
+  stage.addEventListener('near', e => near(fretAt(e.detail)));
   stage.addEventListener('twice', e => { if (stage.mode !== 'shop') return; stage.groups.get(e.detail).dragTo.set(0, 0, 0); stage.invalidate(); shop(); });
   addEventListener('resize', measure);
   status(''); stage.explode = .5; stage.setExplode(0, 1900);
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
-  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); }, 60);
+  setTimeout(async () => { chips = await drawSwatches(STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); }, 60);
 }
 addEventListener('hashchange', () => { const c = read(); config = c; voice(c.top, c.body); if (!stage?.ready) return; show(c).then(() => { open(step); labels(); }).catch(() => {}); });
 start();

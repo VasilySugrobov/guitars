@@ -9,6 +9,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180, X = V(1,
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const inOut = t => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 const smooth = t => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
+const STRINGS = [8, .0054];      // плоскость струн: высота у порожка и наклон к подставке
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 /** Поворот, при котором направления модели right и up смотрят на экране вправо и вверх; затем доворот по осям экрана, градусы */
@@ -196,7 +197,7 @@ export class Stage extends EventTarget {
       w.t0 ??= now; const t = w.ms ? clamp((now - w.t0) / w.ms, 0, 1) : 1; w.fn(w.ease(t));
       if (t >= 1) { if (this.tweens.get(k) === w) this.tweens.delete(k); w.done(); } else busy = true;
     }
-    if (this.plucks) { let live = false; for (let i = 0; i < 6; i++) { const p = this.plucks[i], t = p ? (now - p) / 1000 : 9, on = t < 1.1; shared.uPluck.value[i] = on && t >= 0 ? 1.5 * Math.exp(-t * 4) * Math.sin(t * 95 + i) : 0; live ||= on; } if (live) busy = true; else this.plucks = null; }
+    if (this.plucks) { let live = false; for (let i = 0; i < 6; i++) { const p = this.plucks[i], t = p ? (now - p) / 1000 : 9, on = t < 1.8; shared.uPluck.value[i] = on && t >= 0 ? this.force[i] * Math.exp(-t * 2.6) * Math.sin(t * 95 + i) : 0; live ||= on; } if (live) busy = true; else this.plucks = null; }
     if (!this.held && this.spin.lengthSq() > 1e-3) { this.#turn(this.spin.x * dt, this.spin.y * dt, 0); this.spin.multiplyScalar(Math.exp(-dt * 4.5)); busy = true; }
     const f = 1 - Math.exp(-dt * 13);
     if (this.roll.lengthSq() > 1e-7) { const r = reduced.matches ? 1 : f; this.#turn(this.roll.x * r, this.roll.y * r, 0); this.roll.multiplyScalar(1 - r); busy = true; }      // шаг колеса доезжает плавно
@@ -232,7 +233,7 @@ export class Stage extends EventTarget {
     this.renderer.render(this.scene, this.camera);
   }
   /** Дрожание струны 1…6 */
-  pluck(n, delay = 0) { if (reduced.matches) return; (this.plucks ??= [])[n - 1] = performance.now() + delay * 1000; this.invalidate(); }
+  pluck(n, delay = 0, power = .5) { if (reduced.matches) return; (this.plucks ??= [])[n - 1] = performance.now() + delay * 1000; (this.force ??= [])[n - 1] = .7 + power * 1.4; this.invalidate(); }
   /** Точка модели -> экран. facing > 0, если поверхность с нормалью n повёрнута к зрителю */
   project(p, n) {
     const w = V(...p).sub(this.pivot).applyQuaternion(this.q).add(this.root.position), s = w.clone().project(this.camera), v = this.camera.position.clone().sub(w).normalize();
@@ -267,9 +268,25 @@ export class Stage extends EventTarget {
     const r = this.canvas.getBoundingClientRect(), p = new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2);
     this.ray.setFromCamera(p, this.camera); const hits = this.ray.intersectObjects(this.meshes.filter(m => m.visible), false);
     const hit = (this.ghost > .3 && this.mode === 'shop' && hits.find(h => !h.object.userData.shell)) || hits[0];      // в мастерской сквозь прозрачный корпус можно взять то, что внутри
-    if (!hit) return; const o = hit.object, r3 = this.rig.worldToLocal(hit.point.clone()), half = 18.3 + 9.3 * r3.x / 645, n = clamp(Math.round(3.5 - 2.5 * r3.y / half), 1, 6), near = Math.abs(r3.y - (3.5 - n) / 2.5 * half);
-    const string = r3.x > 0 && r3.x < 640 && r3.z > -14 && this.explode < .02 && (o.userData.group.id === 'strings' || near < 2.2) ? { n, x: r3.x } : null;
-    return { group: o.userData.group, point: hit.point, string };
+    if (!hit) return; const o = hit.object, at = this.#strings(e), n = at && Math.round(at.u), free = at && at.ray <= hit.distance + 3;      // перед струнами ничего нет
+    const string = free && n > 0 && n < 7 && Math.abs(at.u - n) < .3 ? { n, x: at.x } : null;
+    return { group: o.userData.group, point: hit.point, string, strings: free ? at : null };
+  }
+  /** Где указатель пересекает плоскость струн: u — номер струны с долями, x — место вдоль неё. Сзади и у разобранной гитары струн нет */
+  #strings(e) {
+    if (this.explode > .02 || this.groups.get('strings')?.hidden) return null;
+    const c = this.canvas.getBoundingClientRect(); this.ray.setFromCamera(new THREE.Vector2((e.clientX - c.left) / c.width * 2 - 1, 1 - (e.clientY - c.top) / c.height * 2), this.camera);
+    const o = this.rig.worldToLocal(this.ray.ray.origin.clone()), d = this.ray.ray.direction.clone().applyQuaternion(this.q.clone().invert()), [z, k] = STRINGS;
+    const t = (z + k * o.x - o.z) / (d.z - k * d.x); if (d.z > -.15 || t < 0) return null;
+    const x = o.x + d.x * t, y = o.y + d.y * t, half = 18.3 + 9.3 * x / 645; return x > 0 && x < 640 ? { u: 3.5 - 2.5 * y / half, x, y, ray: t, gap: half / 2.5 / this.#unit() } : null;      // gap — точек экрана между струнами
+  }
+  /** Бой: указатель прошёл поперёк струн от a до b за dt секунд */
+  #strum(s, b, dt, late) {
+    const a = s.at, px = Math.abs(b.u - a.u) * b.gap, v = px / Math.max(.004, dt); s.v = s.v ? s.v + (v - s.v) * .5 : v;
+    for (let i = 1; i <= 6; i++) { const n = b.u > a.u ? i : 7 - i, side = Math.sign(b.u - n); if (Math.abs(b.u - n) < .12 || side === s.side[n]) continue;      // дрожь пальца на одной струне её не повторяет
+      s.side[n] = side; const f = clamp((n - a.u) / (b.u - a.u || 1), 0, 1), now = performance.now(), at = Math.max(now + (late + f * dt) * 1000, (s.next || 0)); s.next = at + 9;      // и самый быстрый бой слышен по струнам
+      this.dispatchEvent(new CustomEvent('string', { detail: { n, x: a.x + (b.x - a.x) * f, delay: (at - now) / 1000, power: clamp(.2 + .24 * Math.log2(1 + s.v / 130), .2, .95) } })); }
+    s.at = b;
   }
   glow(...ids) { const s = ids.filter(Boolean).join(); if (s === this.lit) return; this.lit = s; for (const m of this.meshes) { const l = m.userData.look; m.material = ids.includes(m.userData.group.id) ? l.hot : l.base; } this.invalidate(); }
   hover(id) { if (id !== this.over) { this.over = id; this.glow(id, this.selected); this.dispatchEvent(new CustomEvent('hover', { detail: id })); } }
@@ -299,13 +316,16 @@ export class Stage extends EventTarget {
   #from(e) { const r = this.canvas.getBoundingClientRect(); return { x: e.clientX - r.left - this.free.x - this.free.w / 2, y: e.clientY - r.top - this.free.y - this.free.h / 2 }; }      // от середины свободного места: туда смотрит камера
   #calm() { return clamp(Math.sqrt(this.#unit() * this.free.h / 850), .35, 1); }      // вблизи вращение медленнее
   #input() {
-    const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null, turning = false, twist = 0;
+    const c = this.canvas, P = new Map(); let moved = 0, grab = null, pan = false, prev = null, tapT = 0, tapId = null, turning = false, twist = 0, strum = null;
     const center = () => ({ clientX: this.free.x + this.free.w / 2, clientY: this.free.y + this.free.h / 2 });
     c.addEventListener('contextmenu', e => e.preventDefault());
     c.addEventListener('pointerdown', e => {
       c.setPointerCapture(e.pointerId); P.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.held = true; this.spin.set(0, 0, 0); this.roll.set(0, 0); this.back = false; this.zoomTo = this.zoom; prev = null; turning = false; twist = 0;
-      if (P.size > 1) { moved = 99; grab = null; return; }
+      if (P.size > 1) { moved = 99; grab = strum = null; return; }
       moved = 0; pan = e.pointerType === 'mouse' && e.button === 0 && !e.shiftKey; const hit = e.button === 0 && !e.shiftKey && this.pick(e);
+      // начали на струнах или рядом с ними: поперёк — играем, вдоль — гитара двигается как обычно
+      const s = this.mode !== 'shop' && e.button === 0 && !e.shiftKey && (hit ? hit.strings : this.#strings(e)), edge = s && (e.pointerType === 'mouse' ? 12 : 16) / s.gap;
+      strum = s && s.u > 1 - edge && s.u < 6 + edge ? { at: s, from: s, t: e.timeStamp, side: [0, 1, 2, 3, 4, 5, 6].map(n => Math.sign(s.u - n) || 1) } : null; if (strum) this.dispatchEvent(new CustomEvent('near', { detail: s.x }));
       grab = this.mode === 'shop' && hit ? { g: hit.group, from: hit.group.dragTo.clone(), p: hit.point.clone(), x: e.clientX, y: e.clientY } : null;
     });
     c.addEventListener('pointermove', e => {
@@ -320,7 +340,16 @@ export class Stage extends EventTarget {
         } else this.#anchor([{ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 }], true);
         prev = n; this.invalidate(); return;
       }
-      if (moved < 5) return;
+      if (moved < (strum ? 3 : 5)) return;
+      if (strum) {
+        const at = this.#strings(e); if (strum.on === undefined && at) strum.on = Math.abs(at.y - strum.from.y) > Math.abs(at.x - strum.from.x) * .8;
+        if (strum.on) {
+          const E = e.getCoalescedEvents?.() || [], list = E.length ? E : [e], t0 = strum.t; moved = 99; c.classList.add('strumming');
+          for (const q of list) { const b = this.#strings(q); if (b) this.#strum(strum, b, clamp((q.timeStamp - strum.t) / 1000, 0, .05), clamp((strum.t - t0) / 1000, 0, .05)); strum.t = q.timeStamp; }
+          return;
+        }
+        strum = null;
+      }
       if (grab) {
         const u = this.#unit() * (this.camera.position.z - grab.p.z) / this.camera.position.z, d = V((e.clientX - grab.x) * u, -(e.clientY - grab.y) * u, 0).applyQuaternion(this.q.clone().invert());
         if (!grab.on) { grab.on = true; this.select(grab.g.id); c.classList.add('grabbing'); }
@@ -334,11 +363,11 @@ export class Stage extends EventTarget {
       this.invalidate();
     });
     const up = e => {
-      const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); prev = null; c.classList.remove('grabbing');
+      const p = P.get(e.pointerId); if (!p) return; P.delete(e.pointerId); prev = null; c.classList.remove('grabbing', 'strumming'); const played = strum?.on; strum = null;
       if (P.size) return; this.held = false;
       if (e.timeStamp - (p.t || 0) > 60 || pan || reduced.matches) this.spin.set(0, 0, 0); this.spin.clampLength(0, 2.6);
       if (grab?.on) { if (grab.g.dragTo.length() < 9) grab.g.dragTo.set(0, 0, 0); this.dispatchEvent(new Event('moved')); }      // почти на месте — встаёт на место
-      else if (moved < 5 && e.type === 'pointerup') {
+      else if (!played && moved < 5 && e.type === 'pointerup') {
         const at = this.pick(e), id = at?.group.id || null, twice = id && id === tapId && e.timeStamp - tapT < 350; tapId = id; tapT = e.timeStamp;
         if (at?.string && this.mode === 'config') this.dispatchEvent(new CustomEvent('string', { detail: at.string })); else
         this.dispatchEvent(new CustomEvent(twice ? 'twice' : 'tap', { detail: id }));
@@ -358,7 +387,7 @@ export class Stage extends EventTarget {
     c.addEventListener('gesturechange', e => { e.preventDefault(); if (P.size) return; this.#zoomBy(e.scale / gs, this.#from(e)); gs = e.scale; });
     c.addEventListener('keydown', e => {
       const a = .1, m = { ArrowLeft: [-a, 0], ArrowRight: [a, 0], ArrowUp: [0, -a], ArrowDown: [0, a] }[e.key];
-      if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if (e.key === '+' || e.key === '=') this.#zoomBy(1.2); else if (e.key === '-') this.#zoomBy(1 / 1.2); else return; e.preventDefault();
+      if (m) { this.#stop(); this.#turn(m[0], m[1], 0); this.invalidate(); } else if (this.mode !== 'shop' && !e.metaKey && !e.ctrlKey && e.key >= '1' && e.key <= '6') { if (!e.repeat) this.dispatchEvent(new CustomEvent('string', { detail: { n: +e.key, x: 560 } })); } else if (e.key === '+' || e.key === '=') this.#zoomBy(1.2); else if (e.key === '-') this.#zoomBy(1 / 1.2); else return; e.preventDefault();
     });
   }
 }

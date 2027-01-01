@@ -60,7 +60,7 @@ canvas:focus-visible { outline-offset: -3px; }
 
 /* Подсказка по мыши: три кнопки, под каждой одно слово */
 .keys { position: fixed; z-index: 2; right: var(--edge); bottom: 20px; display: flex; gap: 18px; margin: 0; padding: 0; list-style: none; pointer-events: none; color: var(--dim); font-size: 12.5px; line-height: 1; }
-.keys li { display: grid; justify-items: center; gap: 8px; } .keys svg { width: 34px; height: 36px; fill: none; stroke: #c3c6cf; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .keys .on { fill: var(--blue); stroke: none; }
+.keys li { display: grid; justify-items: center; gap: 8px; } .keys svg { width: 34px; height: 36px; fill: none; stroke: #c3c6cf; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; } .keys .on { fill: var(--blue); stroke: none; } .keys .go { stroke: var(--blue); stroke-width: 2.2; }
 @media (hover: none), (max-width: 1080px) { .keys { display: none; } }
 
 /* Меню слева: список деталей всегда стоит на месте, доски — всегда под ним */
