@@ -76,7 +76,7 @@ export class Build {
   put(part, near) {
     const w = this.of(part), s = this.s; if (!this.ready(w)) return false; w.done = true; this.flying = (this.flying || 0) + 1;
     const now = performance.now(), L = this.lid, left = p => Math.max(0, (p.until || 0) - now), hold = part === L ? Math.max(0, ...[...L.parts].map(left)) : L && this.#after(w, 'lid') ? Math.max(0, left(L) - WAY * .5) : 0;      // деку закрывают, когда на ней всё стоит, а следующие детали ждут её
-    const rest = w.parts.filter(p => p !== part && p.own > 0), gap = Math.min(110, 1300 / (rest.length || 1)), jobs = [];
+    const rest = w.parts.filter(p => p !== part && p.own > 0), gap = Math.min(110, 2400 / (rest.length || 1)), jobs = [];
     if (near) { part.own = 0; const a = part.w; jobs.push(s.tween('own' + keyOf(part), FALL, t => { part.w = a * (1 - t); s.moved = true; }, t => t * t).then(() => this.#seat(part, .8))); }
     else jobs.push(this.#fly(part, hold));
     rest.forEach((p, i) => jobs.push(this.#fly(p, hold + (near ? FALL : WAY * .55) + i * gap)));

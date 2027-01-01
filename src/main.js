@@ -218,23 +218,23 @@ $('self').onclick = () => { ready(); stage.startBuild(); };
 $('assist').onclick = () => { const B = stage.build, w = B?.next; if (w) B.put(B.first(w), false); };
 $('quit').onclick = () => { stage.go('bench', 1600); stage.endBuild(false, 2600); };
 
-let going = false, seen = 0;
+let going = false, seen = 0, asked = null;      // asked — куда попросились, пока гитара ещё загружалась
 async function mode(m) {
   if (document.body.dataset.mode === m || going) return; const on = m === 'shop'; going = true;
-  if (on) { const wait = setTimeout(() => toast(t('Готовлю верстак…'), 9000), 250); try { await stage.prepareBench(); } catch { going = false; return toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 4000); } finally { clearTimeout(wait); $('toast').classList.remove('on'); } }
+  if (on) { const wait = setTimeout(() => toast(t('Готовлю верстак…'), 9000), 250); try { await stage.readyBench(); } catch { going = false; return toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 4000); } finally { clearTimeout(wait); $('toast').classList.remove('on'); } }
   going = false; stage.holding.clear(); document.body.dataset.mode = stage.mode = m;
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('shop').hidden = !on; $('config').hidden = on; for (const b of viewButtons) b.hidden = on; viewnames(); $('views').scrollLeft = 0; stage.select(null);
   // в мастерской корпус всегда обычный, а выбранное в конфигураторе возвращается вместе с ним
   drawer(false); if (on) { seen = +$('glass').value; if (seen) ghost(0, 500); } else if (seen) ghost(seen, 900);
   // гитара опускается на верстак, и детали по очереди расходятся по своим местам
-  measure(); if (on) { stage.enter(true, 900); stage.go('bench', 1400); stage.setExplode(1, 3800); }
+  measure(); if (on) { stage.enter(true, 900); stage.go('bench', 1400); stage.setExplode(1, 5000); }
   else { if (stage.build) stage.endBuild(true, 1500); else stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
 }
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => stage?.ready && mode(b.dataset.go));
-$('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 3000); stage.setExplode(on ? 1 : 0, 3400); };
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (stage?.ready) return mode(b.dataset.go); asked = b.dataset.go; if (asked === 'shop') toast(t('Готовлю верстак…'), 9000); else $('toast').classList.remove('on'); });
+$('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 4000); stage.setExplode(on ? 1 : 0, 4800); };
 $('explode').oninput = e => { if (stage.view === 'whole' && !stage.turned && +e.target.value > .04) stage.go('bench', 900); stage.setExplode(+e.target.value); shop(); };
-$('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 1600 * stage.explode); stage.setExplode(0, 3000 * stage.explode); shop(); };      // камера подходит к собранной гитаре
+$('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 2600 * stage.explode); stage.setExplode(0, 4800 * stage.explode); shop(); };      // камера подходит к собранной гитаре
 
 // ---------- спецификация и снимок ----------
 function lines() {
@@ -298,7 +298,7 @@ async function start() {
   fetch('assets/model/shapes.json', { cache: 'no-cache' }).then(r => r.json()).then(d => { info = d; if (TABS[step].id === 'shape') open(step); }).catch(() => {});
   for (const k of ['top', 'body', 'neck', 'board', 'bridge', 'veneer', 'bind']) { const d = LOOKS[config[k]]; if (d?.kind === 'wood') board(d.map).catch(() => {}); }      // дерево качается вместе с моделью, а не после неё
   try { await stage.load(config); } catch (e) { console.error(e); return status(t('Модель не загрузилась. Проверьте соединение и обновите страницу.')); }
-  await stage.apply(config).catch(() => {}); stage.ready = true; await document.fonts.ready; labels(); measure(); marks();
+  await stage.apply(config).catch(() => {}); const type = document.fonts.ready; await Promise.race([type, new Promise(ok => setTimeout(ok, 300))]); labels(); measure(); marks();      // шрифты могут идти долго, гитара их не ждёт
   stage.addEventListener('frame', place); stage.addEventListener('view', () => marks()); stage.addEventListener('touch', () => { marks(true); if (stage.view === 'hero' && stage.zoomTo > 1.3) stage.view = 'free'; });
   stage.addEventListener('explode', shop); stage.addEventListener('moved', shop); stage.addEventListener('select', shop);
   stage.addEventListener('hover', e => { const g = stage.groups.get(e.detail); $('stage').classList.toggle('hot', !!g && (stage.mode === 'shop' || STEPS.some(s => s.id === g.mat))); if (stage.mode === 'shop') shop(); });
@@ -315,7 +315,8 @@ async function start() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && stage.holding.on && !document.querySelector('dialog[open]')) stage.holding.drop(); });
   stage.addEventListener('near', e => near(fretAt(e.detail)));
   addEventListener('resize', measure);
-  status(''); stage.explode = .5; stage.setExplode(0, 1900);
+  status(''); stage.explode = .5; stage.setExplode(0, 1900); type.then(() => { labels(); measure(); });
+  stage.ready = true; if (asked === 'shop') mode(asked);      // только теперь: иначе вход в мастерскую перебило бы это первое движение
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
   // потом догружаем то, что понадобится дальше: звук, верстак и полные снимки дерева
   setTimeout(async () => { chips = await drawSwatches(stage, STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); stage.settle().catch(() => {}); }, 60);

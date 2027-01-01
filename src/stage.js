@@ -94,11 +94,11 @@ export class Stage extends EventTarget {
     if (this.parts) this.was = this.parts; this.parts = null; this.#visible(); if (this.laid) this.#plan(); if (!this.compiled) { this.#visible(); await this.#compile(this.scene); this.compiled = true; } this.invalidate();
   }
   /** Собрать шейдеры заранее: видеокарта делает это сама по себе, страница в это время живая */
-  #compile(what) { return this.renderer.compileAsync(what, this.camera, this.scene).catch(() => {}); }
+  #compile(what) { return Promise.race([this.renderer.compileAsync(what, this.camera, this.scene).catch(() => {}), new Promise(ok => setTimeout(ok, 10000))]); }
   /** Дождаться, пока всё остановится */
   calm() { return new Promise(ok => { const t0 = performance.now(), look = () => this.tweens.size || this.held || this.raf && performance.now() - t0 < 3000 ? setTimeout(look, 120) : (this.invalidate(), this.holding.dirty = true, ok()); look(); }); }
   /** Когда гитара уже на экране: шейдеры верстака, чтобы вход в мастерскую не задумывался, и полные снимки дерева */
-  async settle() { await this.#warmGlass(); await this.prepareBench().then(() => this.#compile(this.bench.frame)).then(() => this.#warmTable()).catch(() => {}); return this.sharp(); }
+  async settle() { await this.readyBench(true).catch(() => {}); await this.#warmGlass(); return this.sharp(); }
   /** Полные снимки дерева вместо уменьшенных */
   sharp() { return sharpen(() => this.calm()); }
   /** Видеокарта готовит смешивание прозрачных деталей при первом показе. Показываем их заранее, по одной и в том же кадре закрываем обычным: этого не видно */
@@ -110,10 +110,12 @@ export class Stage extends EventTarget {
       R.render(this.scene, this.camera); l.base.transparent = false; l.base.blending = THREE.NoBlending; l.base.depthWrite = true; for (const o of on) o.visible = true; this.draw();
     }
   }
-  /** То же для стола мастерской */
-  async #warmTable() {
-    await this.calm(); if (this.ghost || this.laid) return; const on = this.meshes.filter(o => o.visible), F = this.bench.frame;
-    for (const o of on) o.visible = false; F.visible = true; this.renderer.render(this.scene, this.camera); F.visible = false; for (const o of on) o.visible = true; this.draw();
+  /** То же для стола мастерской. После этого вход в неё не ждёт видеокарту. calm — сначала дождаться, пока гитара остановится */
+  async readyBench(calm) {
+    await (this.table ??= this.prepareBench().then(() => this.#compile(this.bench.frame)).catch(e => { this.table = null; throw e; }));
+    if (calm) await this.calm(); if (this.warmed || this.laid) return; this.warmed = true; const on = this.meshes.filter(o => o.visible), F = this.bench.frame;
+    for (const o of on) o.visible = false; F.visible = true; this.renderer.render(this.scene, this.camera); F.visible = false; for (const o of on) o.visible = true;
+    this.bench.shade(this.scene, on.slice(0, 1)); this.draw();
   }
   /** Настоящая длина обечайки от хвоста: без неё рисунок на талии и боках растягивался бы */
   #measureSides(variant) {
@@ -275,8 +277,13 @@ export class Stage extends EventTarget {
   }
 
   invalidate() { if (this.compiled) this.raf ??= requestAnimationFrame(t => this.#frame(t)); }
+  /** Ошибка в одном кадре не должна останавливать начатое движение */
   #frame(now) {
-    this.raf = null; const dt = Math.min(.05, (now - (this.last || now - 16)) / 1000); let busy = false;
+    this.raf = null; try { this.#step(now); this.bad = 0; } catch (e) { console.error(e); if (this.tweens.size && (this.bad = (this.bad || 0) + 1) < 20) this.invalidate(); }
+  }
+  #step(now) {
+    const gap = this.last ? now - this.last : 0; if (gap > 250) for (const w of this.tweens.values()) if (w.t0 && !w.slid) { w.slid = true; w.t0 += gap - 16; }      // страница замерла: движение продолжается с того же места, а не перескакивает
+    const dt = Math.min(.05, (now - (this.last || now - 16)) / 1000); let busy = false;
     for (const [k, w] of [...this.tweens]) {
       w.t0 ??= now; const t = w.ms ? clamp((now - w.t0) / w.ms, 0, 1) : 1; w.fn(w.ease(t));
       if (t >= 1) { if (this.tweens.get(k) === w) this.tweens.delete(k); w.done(); } else busy = true;

@@ -60,20 +60,30 @@ const LAY = [
   [/./, 'small', [-150, -145], [0, 0, 0]],
 ];
 const SPAN = .32;      // какую часть всего хода занимает путь одной детали
+// Лады и точки встают по одной, начиная с первой: им в общем ходе отведено больше времени (WAIT — во сколько раз), а путь каждой короче.
+// Лады снимают сразу за струнами, не дожидаясь колков и порожка: EARLY — когда уходит последний
+const TURNS = /^(Fret|Dot|SideDot)/, WAIT = LAY.map(([re]) => re.source.startsWith('^Fret') ? 4 : re.source.startsWith('^Dot') ? 6 : re.source.startsWith('^SideDot') ? 5 : 1), SHORT = .1, EARLY = .03;
+const START = WAIT.map((_, i) => WAIT.slice(0, i).reduce((a, b) => a + b, 0)), ALL = START[LAY.length - 2], byNumber = new Intl.Collator('en', { numeric: true }).compare;
 
 /** Разложить детали: сборка = { list, c0 и c1 — середина в гитаре и на столе, q — поворот, pts — углы на столе, late — когда трогается } */
 export function plan(meshes, form, frame) {
   const sets = new Map(); frame.updateMatrix();
   for (const m of meshes) { const n = baseName(m.name), i = LAY.findIndex(r => r[0].test(n)), k = i + (LAY[i][5]?.(n) || ''); if (!sets.has(k)) sets.set(k, { i, n, list: [] }); sets.get(k).list.push(m); }
   const seen = [], v = V(), back = frame.quaternion.clone().invert(), turn = form === 'tall' ? -90 : 0;
-  return [...sets.values()].sort((a, b) => a.i - b.i).map(({ i, n, list }) => {
+  const count = i => [...sets.values()].filter(s => s.i === i).length;
+  /** Когда деталь трогается при разборке, 0…1. Собирают в обратном порядке, поэтому первый лад уходит последним */
+  const late = (i, j, n) => {
+    if (!TURNS.test(n)) return clamp(START[i] / ALL + Math.min(j, 20) * .002, 0, 1) * (1 - SPAN);
+    const end = (START[i] + WAIT[i]) / ALL * (1 - SPAN), from = n.startsWith('Fret') ? EARLY : START[i] / ALL * (1 - SPAN); return end - (end - from) * (j + 1) / count(i);
+  };
+  return [...sets.values()].sort((a, b) => a.i - b.i || (TURNS.test(a.n) ? byNumber(a.n, b.n) : 0)).map(({ i, n, list }) => {
     const [, zone, at, r0, h = 0, , own] = LAY[i], rot = own?.(n) || r0, j = seen[i] = (seen[i] ?? -1) + 1, [u, w] = typeof at === 'function' ? at(j) : at, [zu, zw] = ZONES[form][zone];
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(rot[0] * D2R, rot[1] * D2R, (rot[2] + turn) * D2R, 'ZYX')), see = back.clone().multiply(q), b = new THREE.Box3();
     for (const m of list) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) b.expandByPoint(v.fromBufferAttribute(p, i).applyQuaternion(see)); }
     const s = b.getSize(V()), c0 = b.getCenter(V()).applyQuaternion(see.clone().invert()), c = V(zu + u, zw + w, h + s.z / 2), pts = [];
     for (let k = 0; k < 8; k++) pts.push(V(c.x + (k & 1 ? .5 : -.5) * s.x, c.y + (k & 2 ? .5 : -.5) * s.y, c.z + (k & 4 ? .5 : -.5) * s.z).applyMatrix4(frame.matrix));
     const turnBack = q.clone().invert().multiply(frame.quaternion), half = [0, 1, 2, 3, 4, 5, 6, 7].map(k => V(k & 1 ? .5 : -.5, k & 2 ? .5 : -.5, k & 4 ? .5 : -.5).multiply(s).applyQuaternion(turnBack));      // углы детали от её середины, в осях модели
-    const a = { list, zone, q, c0, half, c1: c.applyMatrix4(frame.matrix), pts, w: 0, free: { q: new THREE.Quaternion(), c: V(0, 0, 0) }, late: clamp(i / (LAY.length - 2) + Math.min(j, 20) * .002, 0, 1) * (1 - SPAN), drag: V(0, 0, 0), dragTo: V(0, 0, 0), from: 0 };
+    const a = { list, zone, q, c0, half, c1: c.applyMatrix4(frame.matrix), pts, w: 0, free: { q: new THREE.Quaternion(), c: V(0, 0, 0) }, late: late(i, j, n), span: TURNS.test(n) ? SHORT : SPAN, drag: V(0, 0, 0), dragTo: V(0, 0, 0), from: 0 };
     for (const m of list) m.userData.part = a; return a;
   });
 }
@@ -85,7 +95,7 @@ export function spot(form, frame, k) {
   return { k, q, p: MIDDLE.clone().lerp(to, k).sub(MIDDLE.clone().applyQuaternion(q)) };
 }
 /** Ход E, при котором сборка a прошла долю t своего пути, и наоборот */
-export const share = (a, E) => clamp((E - a.late) / SPAN, 0, 1);
+export const share = (a, E) => clamp((E - a.late) / a.span, 0, 1);
 /** Поставить сборку туда, где она находится при ходе E: сначала вверх, потом вбок с поворотом, потом вниз на стол.
  *  При сборке руками ход у каждой детали свой (own), гитара стоит на месте H, а взятая деталь летит за указателем (free, w) */
 export function put(a, E, H) {
