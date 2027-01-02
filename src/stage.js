@@ -38,6 +38,11 @@ export const VIEWS = {
 const ROOM = { bench: { tilt: 31 }, whole: { tilt: 36, built: true }, work: { tilt: 38 }, above: { tilt: 84 }, plates: { tilt: 45, zones: ['top', 'back'] }, frames: { tilt: 42, zones: ['topb', 'sides', 'backb', 'liningt', 'liningb', 'bindt', 'bindb'] }, long: { tilt: 44, zones: ['long'] }, small: { tilt: 50, zones: ['front', 'metal'] } };
 const LAMP = [330, 560, 2350], FOV = 24, WIDE = 33;
 const lerp = (a, b, t) => a + (b - a) * t;
+/** Под каким углом к оси гитары лежит длинная деталь, градусы: направление, вдоль которого её вершины разбросаны сильнее всего */
+function lean(g) {
+  const p = g.attributes.position, n = p.count; let x = 0, y = 0, a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { x += p.getX(i) / n; y += p.getY(i) / n; }
+  for (let i = 0; i < n; i++) { const u = p.getX(i) - x, v = p.getY(i) - y; a += u * u; b += v * v; c += u * v; } return Math.round(Math.atan2(2 * c, a - b) * 90 / Math.PI * 2) / 2;
+}
 
 /** Студия, которая отражается в лаке: тёплый свет справа, полоса в цвете темы слева, мягкое окно сверху */
 export function studio(renderer, pane = '#5b8dff') {
@@ -154,10 +159,10 @@ export class Stage extends EventTarget {
     const at = a => { let i = Q.findIndex(v => v[0] >= a); if (i < 0) i = Q.length - 1; if (!i) i = 1; const u = Q[i - 1], v = Q[i]; return u[3] + (v[3] - u[3]) * (a - u[0]) / (v[0] - u[0]); }, zero = at(0);
     for (let i = 0; i <= 64; i++) shared.uArc.value[i] = Math.abs(at((i / 64 - .5) * 2 * Math.PI) - zero);
   }
-  #look(slot, axis, inside = 'none', shell = 0) {
-    const k = [slot, axis, inside, shell].join();
+  #look(slot, axis, inside = 'none', shell = 0, turn = 0) {
+    const k = [slot, axis, inside, shell, turn].join();
     if (!this.looks[k]) {
-      const l = this.looks[k] = createLook(axis, inside, { shell, from: cutOf(slot, axis), satin: ['board', 'bridge', 'bone'].includes(slot), coat: slot === 'veneer' ? .3 : 1, lacquer: slot !== 'guard' && slot !== '@ebony' }); l.slot = slot;
+      const l = this.looks[k] = createLook(axis, inside, { shell, turn, from: cutOf(slot, axis), satin: ['board', 'bridge', 'bone'].includes(slot), coat: slot === 'veneer' ? .3 : 1, lacquer: slot !== 'guard' && slot !== '@ebony' }); l.slot = slot;
       const d = slot[0] === '@' ? LOOKS[slot.slice(1)] : FIXED[slot] || LOOKS[this.config?.[slot]];
       if (d) (this.fresh ??= []).push(l.set(d));
     }
@@ -172,7 +177,7 @@ export class Stage extends EventTarget {
     for (const [name, geo] of parts) {
       if (name === 'Sides') inFirst(geo);
       const [, slot, axis, inside] = lookOf(name), def = GROUPS.find(g => g.re.test(baseName(name)));
-      const g = this.groups.get(def ? def.id : 'blocks'), shell = shellOf(name), look = this.#look(slot, axis, inside, shell), m = new THREE.Mesh(geo, look.base), to = V(...offsetOf(name, g));
+      const g = this.groups.get(def ? def.id : 'blocks'), shell = shellOf(name), look = this.#look(slot, axis, inside, shell, axis === 'turn' ? lean(geo) : 0), m = new THREE.Mesh(geo, look.base), to = V(...offsetOf(name, g));
       m.castShadow = m.receiveShadow = true; m.name = name; m.visible = false;
       // дальние слои трогаются первыми, поэтому детали не проходят друг сквозь друга
       m.userData = { set, look, shell, mid: geo.boundingSphere.center, group: g, to, inner: inside === 'all', late: .45 * (1 - to.length() / reach) }; g.meshes.push(m); this.meshes.push(m); this.rig.add(m);

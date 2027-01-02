@@ -115,7 +115,7 @@ const LOOK = [
   [/^PinDot/, 'black', 'x'], [/^(Pin|Nut|SaddleBone)/, 'bone', 'x'], [/^Dot/, 'pearl', 'x'], [/^SideDot/, 'dot', 'x'], [/^Logo/, 'goldleaf', 'x'],
   [/^Fret\d/, 'fret', 'x'], [/^String[12]$/, 'steel', 'x', 'thin'], [/^String/, 'bronze', 'x', 'thin'], [/^Wrap[12]T_\d$/, 'steel', 'x'], [/^Wrap/, 'bronze', 'x'],
   [/^Label$/, 'label', 'x', 'all'], [/^Shim/, 'shim', 'x'], [/^Insert/, 'brass', 'x'], [/^(Bolt|Truss)/, 'steel', 'x'], [/^Carbon/, 'carbon', 'x'],
-  [/^(BackBrace|UTB)/, '@sitka', 'y', 'all'], [/^SideBrace/, '@sitka', 'z', 'all'], [/./, '@sitka', 'x', 'all'],
+  [/^(BackBrace|UTB|Pad)/, '@sitka', 'y', 'all'], [/^SideBrace/, '@sitka', 'z', 'all'], [/^(XBrace|ToneBar|Finger|Rosette[TB]$)/, '@sitka', 'turn', 'all'], [/./, '@sitka', 'x', 'all'],
 ];
 // Оболочка: всё, за чем спрятаны внутренности. Она становится прозрачной. Число — сколько от неё остаётся, 0…1
 const SHELL = [[/^Top$/, .12], [/^(Back(StripeB?)?|Sides)$/, .22], [/^Pickguard$/, .10], [/^Bind/, .42], [/^(Purf|EndLines)/, .28], [/^EndGraft$/, .2], [/^(Neck|HeelCap)$/, .24], [/^(Fingerboard|HeadOverlay|Bridge)$/, .3]];

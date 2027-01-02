@@ -2,7 +2,7 @@
 // координаты детали в миллиметрах и делит их на размер доски, поэтому рисунок нигде не растягивается.
 import * as THREE from 'three';
 
-const AXIS = { x: 0, xb: 1, y: 2, z: 3, p: 4, ring: 5, strip: 6 }, INSIDE = { none: 0, all: 1, sides: 2, top: 3, back: 4, thin: 5 };
+const AXIS = { x: 0, xb: 1, y: 2, z: 3, p: 4, ring: 5, strip: 6, turn: 7 }, INSIDE = { none: 0, all: 1, sides: 2, top: 3, back: 4, thin: 5 };
 // Программ всего несколько: дерево, узоры и всё остальное. Чем они отличаются внутри, задают числа, а не новая сборка шейдера: она останавливает страницу
 const FAMILY = { plain: 0, wood: 1, art: 2 }, familyOf = kind => kind === 'wood' ? FAMILY.wood : ['plain', 'none', 'shot'].includes(kind) ? FAMILY.plain : FAMILY.art;
 const KIND = { wood: 0, tort: 2, abalone: 3, nacre: 4, plain: 5, none: 5, lines: 6, herring: 7, shell: 8, rosherring: 9, rosrings: 10, aba: 11, label: 12 };
@@ -46,7 +46,7 @@ float gn2(vec2 p,int k){ivec2 i=ivec2(floor(p));vec2 f=fract(p),u=f*f*f*(f*(f*6.
 float fbm(vec3 p,int n,float r){float a=1.,s=0.,t=0.;for(int k=0;k<n;k++){s+=a*gn(p);t+=a;a*=r;p=p*2.+17.3;}return s/t;}
 `;
 const PATTERN = /* glsl */`
-uniform mat3 normalMatrix;uniform int uKind,uAxis,uInside;uniform float uShell,uLacquer,uMini;uniform vec3 uC[4];uniform sampler2D uMapA,uMapB;uniform vec2 uSizeA,uSizeB,uFrom;uniform vec4 uToneA,uToneB;uniform float uMix,uOpen,uGlow,uGhost,uArc[65];uniform vec4 uCool,uFig;uniform vec3 uTint;uniform float uEye,uMatte,uRoom;
+uniform mat3 normalMatrix;uniform int uKind,uAxis,uInside;uniform float uShell,uLacquer,uMini;uniform vec3 uC[4];uniform sampler2D uMapA,uMapB;uniform vec2 uSizeA,uSizeB,uFrom,uDir;uniform vec4 uToneA,uToneB;uniform float uMix,uOpen,uGlow,uGhost,uArc[65];uniform vec4 uCool,uFig;uniform vec3 uTint;uniform float uEye,uMatte,uRoom;
 varying vec3 vRest,vRN;varying vec2 vStrip;
 #if FAMILY>0
 ${NOISE}
@@ -78,6 +78,7 @@ vec3 wood(){
   }else if(uAxis==4){
     gFib=normalize(vec3(-vRN.y,vRN.x,1e-4));float a=(atan(q.y,q.x-600.)/6.2831853+.5)*64.;int i=int(min(a,63.));p=vec2(-q.z,mix(uArc[i],uArc[i+1],a-float(i)));gx=dFdx(p);gy=dFdy(p);
   }else{
+    if(uAxis==7){vec2 d=uDir;gFib=vec3(d,0.);q=vec3(dot(q.xy,d),dot(q.xy,vec2(-d.y,d.x)),q.z);n=abs(vec3(dot(vRN.xy,d),dot(vRN.xy,vec2(-d.y,d.x)),vRN.z));}      // косая пружина: волокна вдоль неё самой
     vec3 w=vec3(q.y,q.z,q.x+170.);k=n.y-n.z;      // поперёк, поперёк с другого бока, вдоль волокон
     if(uAxis==2){gFib=vec3(0.,1.,0.);w=q.xzy;k=n.x-n.z;}else if(uAxis==3){gFib=vec3(0.,0.,1.);w=q.yxz;k=n.y-n.x;}
     k=smoothstep(-.12,.12,k);p=w.xz;p2=vec2(w.y+60.,w.z);gx=dFdx(p);gy=dFdy(p);hx=dFdx(p2);hy=dFdy(p2);
@@ -186,11 +187,11 @@ float shade(){
 const lin = h => new THREE.Color(h);
 
 /** Материал и его подсвеченный двойник: программы и значения общие, отличается только свечение. shell — деталь оболочки, которая становится прозрачной */
-export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 0], mini = false, satin = false, coat = 1, lacquer = false } = {}) {
+export function createLook(axis = 'x', inside = 'none', { shell = 0, from = [0, 0], mini = false, satin = false, coat = 1, lacquer = false, turn: lie = 0 } = {}) {
   const u = {
     uKind: { value: 5 }, uC: { value: [0, 1, 2, 3].map(() => new THREE.Color()) }, uFig: { value: new THREE.Vector4(0, 8, 0, 0) },
     uMapA: { value: blank }, uMapB: { value: blank }, uSizeA: { value: new THREE.Vector2(1, 1) }, uSizeB: { value: new THREE.Vector2(1, 1) }, uToneA: { value: new THREE.Vector4(1, 1, 1, 1) }, uToneB: { value: new THREE.Vector4(1, 1, 1, 1) },
-    uMix: { value: 0 }, uFrom: { value: new THREE.Vector2(...from) }, uOpen: shared.uOpen, uGhost: shared.uGhost, uArc: shared.uArc, uAxis: { value: AXIS[axis] }, uInside: { value: INSIDE[inside] }, uShell: { value: shell }, uMini: { value: mini ? 1 : 0 }, uLacquer: { value: lacquer ? 1 : 0 },
+    uMix: { value: 0 }, uFrom: { value: new THREE.Vector2(...from) }, uOpen: shared.uOpen, uGhost: shared.uGhost, uArc: shared.uArc, uAxis: { value: AXIS[axis] }, uDir: { value: new THREE.Vector2(Math.cos(lie * Math.PI / 180), Math.sin(lie * Math.PI / 180)) }, uInside: { value: INSIDE[inside] }, uShell: { value: shell }, uMini: { value: mini ? 1 : 0 }, uLacquer: { value: lacquer ? 1 : 0 },
   };
   const make = glow => {
     const m = new THREE.MeshPhysicalMaterial({ color: '#fff', clearcoat: 1, clearcoatRoughness: .05, roughness: .4 });
