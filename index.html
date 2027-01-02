@@ -9,7 +9,7 @@
 <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
 <link rel="preload" href="assets/fonts/EBGaramondMedium-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/EBGaramondMedium-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=5c78a964">
+<link rel="stylesheet" href="style.css?v=dad8399b">
 <script>
 // язык: из ссылки (#lang=en), из прошлого выбора, иначе из браузера. Тема так же: #theme=dusk, прошлый выбор, иначе Sand. До перевода надписи скрыты, чтобы русский текст не мелькал
 (() => {
@@ -22,22 +22,22 @@
   document.documentElement.lang = v; if (v === 'en' && location.protocol !== 'file:') document.documentElement.classList.add('wait');
 })();
 </script>
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.min.js", "./src/bench.js": "./src/bench.js?v=5c78a964", "./src/build.js": "./src/build.js?v=5c78a964", "./src/catalog.js": "./src/catalog.js?v=5c78a964", "./src/hand.js": "./src/hand.js?v=5c78a964", "./src/lang.js": "./src/lang.js?v=5c78a964", "./src/materials.js": "./src/materials.js?v=5c78a964", "./src/model.js": "./src/model.js?v=5c78a964", "./src/pdf.js": "./src/pdf.js?v=5c78a964", "./src/project.js": "./src/project.js?v=5c78a964", "./src/shop3d.js": "./src/shop3d.js?v=5c78a964", "./src/sound.js": "./src/sound.js?v=5c78a964", "./src/stage.js": "./src/stage.js?v=5c78a964", "./src/swatches.js": "./src/swatches.js?v=5c78a964", "./src/themes.js": "./src/themes.js?v=5c78a964" } }</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.min.js", "./src/bench.js": "./src/bench.js?v=dad8399b", "./src/build.js": "./src/build.js?v=dad8399b", "./src/catalog.js": "./src/catalog.js?v=dad8399b", "./src/hand.js": "./src/hand.js?v=dad8399b", "./src/lang.js": "./src/lang.js?v=dad8399b", "./src/materials.js": "./src/materials.js?v=dad8399b", "./src/model.js": "./src/model.js?v=dad8399b", "./src/pdf.js": "./src/pdf.js?v=dad8399b", "./src/project.js": "./src/project.js?v=dad8399b", "./src/shop3d.js": "./src/shop3d.js?v=dad8399b", "./src/sound.js": "./src/sound.js?v=dad8399b", "./src/stage.js": "./src/stage.js?v=dad8399b", "./src/swatches.js": "./src/swatches.js?v=dad8399b", "./src/themes.js": "./src/themes.js?v=dad8399b" } }</script>
 <link rel="modulepreload" href="vendor/three/three.min.js">
-<link rel="modulepreload" href="src/bench.js?v=5c78a964">
-<link rel="modulepreload" href="src/build.js?v=5c78a964">
-<link rel="modulepreload" href="src/catalog.js?v=5c78a964">
-<link rel="modulepreload" href="src/hand.js?v=5c78a964">
-<link rel="modulepreload" href="src/main.js?v=5c78a964">
-<link rel="modulepreload" href="src/materials.js?v=5c78a964">
-<link rel="modulepreload" href="src/model.js?v=5c78a964">
-<link rel="modulepreload" href="src/pdf.js?v=5c78a964">
-<link rel="modulepreload" href="src/project.js?v=5c78a964">
-<link rel="modulepreload" href="src/shop3d.js?v=5c78a964">
-<link rel="modulepreload" href="src/sound.js?v=5c78a964">
-<link rel="modulepreload" href="src/stage.js?v=5c78a964">
-<link rel="modulepreload" href="src/swatches.js?v=5c78a964">
-<link rel="modulepreload" href="src/themes.js?v=5c78a964">
+<link rel="modulepreload" href="src/bench.js?v=dad8399b">
+<link rel="modulepreload" href="src/build.js?v=dad8399b">
+<link rel="modulepreload" href="src/catalog.js?v=dad8399b">
+<link rel="modulepreload" href="src/hand.js?v=dad8399b">
+<link rel="modulepreload" href="src/main.js?v=dad8399b">
+<link rel="modulepreload" href="src/materials.js?v=dad8399b">
+<link rel="modulepreload" href="src/model.js?v=dad8399b">
+<link rel="modulepreload" href="src/pdf.js?v=dad8399b">
+<link rel="modulepreload" href="src/project.js?v=dad8399b">
+<link rel="modulepreload" href="src/shop3d.js?v=dad8399b">
+<link rel="modulepreload" href="src/sound.js?v=dad8399b">
+<link rel="modulepreload" href="src/stage.js?v=dad8399b">
+<link rel="modulepreload" href="src/swatches.js?v=dad8399b">
+<link rel="modulepreload" href="src/themes.js?v=dad8399b">
 <script>
 // модель качается вместе с кодом, а не после него. VER — версия файлов модели, её ставит tools/publish.py; без неё модель сверяется с сервером при каждом открытии
 window.VER = '?v=8fa4e172';
@@ -147,6 +147,7 @@ window.VER = '?v=8fa4e172';
 </div>
 <div id="themes" popover><fieldset class="swatches" id="skins" aria-label="Тема оформления"></fieldset></div>
 
+<div class="veil"><p id="veiltext" role="status"></p><i></i></div>
 <p class="toast" id="toast" role="status"></p>
 
 <dialog id="spec" aria-labelledby="spectitle">
@@ -160,7 +161,7 @@ window.VER = '?v=8fa4e172';
 <script>
 if (location.protocol === 'file:') document.getElementById('status').textContent = 'Браузер не открывает модель прямо из файла. Запустите «Открыть сайт.command» в папке Guitar Site.';
 </script>
-<script type="module" src="src/lang.js?v=5c78a964"></script>
-<script type="module" src="src/main.js?v=5c78a964"></script>
+<script type="module" src="src/lang.js?v=dad8399b"></script>
+<script type="module" src="src/main.js?v=dad8399b"></script>
 </body>
 </html>

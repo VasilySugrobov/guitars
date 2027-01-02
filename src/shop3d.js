@@ -7,7 +7,13 @@ export const BENCH = { x0: -1120, x1: 1120, y0: -810, y1: 895, h: 78, fx: 700 };
 const DEEP = { ...BENCH, x0: -760, x1: 760, y1: 1030, fx: 430 }; export const BACK = -820;
 let seed = 11; const rnd = (a = 1, b) => { seed = seed * 16807 % 2147483647; const r = seed / 2147483647; return b === undefined ? r * a : a + r * (b - a); };
 
-const LOADS = [], load = (n, srgb) => { const L = new THREE.TextureLoader(); let t; LOADS.push(new Promise((ok, no) => { t = L.load(`assets/bench/${n}.webp`, ok, undefined, no); })); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+const LOADS = [];
+/** Снимок: при обрыве связи ещё две попытки, а если не вышло, следующий вход в мастерскую начнёт заново */
+async function fetchOne(l) {
+  for (let k = 0; ; k++) try { l.t.image = await new THREE.ImageLoader().loadAsync(`assets/bench/${l.n}.webp`); l.t.needsUpdate = true; return; } catch (e) { if (k === 2) throw e; await new Promise(ok => setTimeout(ok, 500 + 1500 * k)); }
+}
+const fetchAll = () => Promise.all(LOADS.map(l => l.p ??= fetchOne(l).catch(e => { l.p = null; throw e; })));
+const load = (n, srgb) => { const t = new THREE.Texture(); LOADS.push({ n, t, p: null }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
 const TEX = {};
 const tex = n => TEX[n] ??= load(n, !/-/.test(n));      // -n рельеф, -r шероховатость
 
@@ -91,7 +97,7 @@ export class Workshop extends THREE.Group {
       red: paint('#6a1a14', .38), black: paint('#151515', .5), rubber: paint('#1d1b1a', .85), cork: paint('#b98e5c', .95), felt: paint('#3a2f28', 1), white: paint('#e6e0d2', .5), green: paint('#3b4a3a', .9), paper: paint('#6b4636', 1), grit: paint('#4b3a31', 1), grey: paint('#8d949b', .55),
     };
     const marks = this.#marks(); this.M.top = wood({ size: 760, lam: 52, lamAxis: 1, tint: '#9f8770', sat: .5, rough: .5, top: { shade, mid, turn, size, marks } });
-    this.near = this.#group(0, 0, 0, () => this.#bench(BENCH)); this.deep = this.#group(0, 0, 0, () => this.#bench(DEEP)); this.#tools(); this.loaded = Promise.all(LOADS);
+    this.near = this.#group(0, 0, 0, () => this.#bench(BENCH)); this.deep = this.#group(0, 0, 0, () => this.#bench(DEEP)); this.#tools(); this.loaded = fetchAll();
   }
   #add(g, m, x = 0, y = 0, z = 0, r = 0, cast = true) { const o = new THREE.Mesh(g, this.M[m] || m); o.position.set(x, y, z); o.rotation.z = r; o.castShadow = cast; o.receiveShadow = true; (this.at || this).add(o); if (cast) this.solid.push(o); return o; }
   /** Телефон: стол глубже, инструмента меньше, тиски мешали бы брать детали */

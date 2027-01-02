@@ -225,12 +225,16 @@ $('self').onclick = () => { ready(); stage.startBuild(); };
 $('assist').onclick = () => { const B = stage.build, w = B?.next; if (w) B.put(B.first(w), false); };
 $('quit').onclick = () => { stage.go('bench', 1600); stage.endBuild(false, 2600); };
 
-let going = false, seen = 0, asked = null;      // asked — куда попросились, пока гитара ещё загружалась
+let going = false, seen = 0, asked = null;      // asked — куда попросились в последний раз: пока грузится гитара или верстак, можно и передумать
+/** Раздел отмечаем сразу по нажатию. Если верстак ещё не готов, свет гаснет и видно, что он готовится */
+function head(m, wait) {
+  asked = m; document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  const on = !!wait && m === 'shop'; document.body.classList.toggle('waiting', on); $('veiltext').textContent = on ? t('Готовлю верстак…') : '';
+}
 async function mode(m) {
-  if (document.body.dataset.mode === m || going) return; const on = m === 'shop'; going = true;
-  if (on) { const wait = setTimeout(() => toast(t('Готовлю верстак…'), 9000), 250); try { await stage.readyBench(); } catch { going = false; return toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 4000); } finally { clearTimeout(wait); $('toast').classList.remove('on'); } }
-  going = false; stage.holding.clear(); document.body.dataset.mode = stage.mode = m;
-  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === m ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  if (going) return head(m, true); if (document.body.dataset.mode === m) return head(m); const on = m === 'shop'; going = true; head(m, true);
+  if (on) { await new Promise(ok => setTimeout(ok, 40)); try { await stage.readyBench(); } catch { going = false; const sad = asked === 'shop'; head('config'); return sad && toast(t('Мастерская не загрузилась. Проверьте соединение и попробуйте ещё раз.'), 5000); } }      // пауза — чтобы экран успел ответить раньше, чем видеокарта займётся верстаком
+  going = false; if (asked !== m) return head(asked); head(m); stage.holding.clear(); document.body.dataset.mode = stage.mode = m;
   $('shop').hidden = !on; $('config').hidden = on; for (const b of viewButtons) b.hidden = on; viewnames(); $('views').scrollLeft = 0; stage.select(null);
   // в мастерской корпус всегда обычный, а выбранное в конфигураторе возвращается вместе с ним
   drawer(false); if (on) { seen = +$('glass').value; if (seen) ghost(0, 500); } else if (seen) ghost(seen, 900);
@@ -238,7 +242,7 @@ async function mode(m) {
   measure(); if (on) { stage.enter(true, 900); stage.go('bench', 1400); stage.setExplode(1, 5000); }
   else { if (stage.build) stage.endBuild(true, 1500); else stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
 }
-document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (stage?.ready) return mode(b.dataset.go); asked = b.dataset.go; if (asked === 'shop') toast(t('Готовлю верстак…'), 9000); else $('toast').classList.remove('on'); });
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { stage?.ready ? mode(b.dataset.go) : head(b.dataset.go, true); });
 $('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 5000); stage.setExplode(on ? 1 : 0, on ? 6000 : 8200); };
 $('explode').oninput = e => { if (stage.view === 'whole' && !stage.turned && +e.target.value > .04) stage.go('bench', 900); stage.setExplode(+e.target.value); shop(); };
 $('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 2600 * stage.explode); stage.setExplode(0, 8200 * stage.explode); shop(); };      // камера подходит к собранной гитаре
@@ -332,7 +336,7 @@ async function start() {
   stage.ready = true; if (asked === 'shop') mode(asked);      // только теперь: иначе вход в мастерскую перебило бы это первое движение
   // образцы рисуем после первого кадра, чтобы не задерживать гитару
   // потом догружаем то, что понадобится дальше: звук, верстак и полные снимки дерева
-  setTimeout(async () => { chips = await drawSwatches(stage, STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); prepare().catch(() => {}); stage.settle().catch(() => {}); }, 60);
+  setTimeout(async () => { chips = await drawSwatches(stage, STEPS.flatMap(s => s.options || []).filter((v, i, a) => a.indexOf(v) === i && LOOKS[v].kind !== 'none').map(k => [k, LOOKS[k]])); open(step); labels(); stage.settle().catch(() => {}); Promise.race([stage.bench?.ready, new Promise(ok => setTimeout(ok, 3000))]).catch(() => {}).then(() => prepare()).catch(() => {}); }, 60);
 }
 addEventListener('hashchange', () => { const c = read(); config = c; voice(c.top, c.body); if (!stage?.ready) return; show(c).then(() => { open(step); labels(); }).catch(() => {}); });
 start();
