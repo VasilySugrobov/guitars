@@ -250,7 +250,8 @@ button, .tabs button, .panel { font-family: inherit; }
 .tabs:has(~ *) button, .tabs button { opacity: 1; }
 .body { margin: 7px 0 13px !important; padding: 0 !important; border: 0; } .note { padding: 11px 0 0 !important; min-height: 0 !important; color: var(--soft); font-size: 15px !important; line-height: 1.35; }
 .swatches { display: flex !important; gap: 7px !important; padding: 9px 0 0 !important; } .swatch { flex: 1 1 0; min-width: 0; gap: 0; } .swatch > span:not(.chip) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.swatch .chip { height: 78px !important; border-radius: 2px !important; box-shadow: none !important; transition: translate .35s cubic-bezier(.2, .8, .2, 1), filter .3s; filter: brightness(.82); } .swatch:hover .chip { translate: 0 -5px; filter: none; }
+.swatch .chip { height: 78px !important; border-radius: 12px !important; box-shadow: none !important; transition: translate .35s cubic-bezier(.2, .8, .2, 1), filter .3s; filter: brightness(.82); } .swatch:hover .chip { translate: 0 -5px; filter: none; }
+#skins .swatch .chip { border-radius: 2px !important; }
 .swatch:has(:checked) .chip { translate: 0 -5px; filter: none; } .swatch::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 1px; background: var(--ink); scale: 0 1; transition: scale .35s; } .swatch:has(:checked)::after { scale: 1; }
 .swatch .chip.metal { height: 44px !important; } .shapes .chip { height: 92px !important; }
 
