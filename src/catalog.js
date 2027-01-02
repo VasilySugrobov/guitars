@@ -90,12 +90,12 @@ export const STEPS = [
   { id: 'tuners', tab: 'Цвет колков', spec: 'Цвет колков', options: ['chrome', 'nickel', 'gold', 'blackhw'] },
   { id: 'finish', tab: 'Покрытие', spec: 'Покрытие', options: ['gloss', 'matte'] },
 ];
-// Готовые сочетания: форму, модель колков и покрытие они не меняют
+// Готовые сочетания (woods — подпись под картинкой, верхняя дека и корпус): форму, модель колков и покрытие они не меняют
 export const PRESETS = [
-  { id: 'classic', name: 'Классика', note: 'Ель и индийский палисандр: ровный звук с долгим послезвучием.', set: { top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', tuners: 'chrome' } },
-  { id: 'rare', name: 'Редкая', note: 'Бразильский палисандр, волнистый клён и перламутр по краю верхней деки.', set: { top: 'sitka', body: 'brazilian', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'brazilian', bind: 'curly', purf: 'shell', ros: 'rosshell', guard: 'none', tuners: 'gold' } },
-  { id: 'warm', name: 'Тёплая', note: 'Кедр и орех: мягкий отклик для игры пальцами.', set: { top: 'cedar', body: 'walnutflame', neck: 'walnut', board: 'pauferro', bridge: 'rosewood', veneer: 'walnutflame', bind: 'curly', purf: 'lines', ros: 'rosherring', guard: 'none', tuners: 'nickel' } },
-  { id: 'plain', name: 'Простая', note: 'Ель и красное дерево, чёрный кант. Сухой, собранный звук.', set: { top: 'sitka', body: 'mahogany', neck: 'mahogany', board: 'rosewood', bridge: 'rosewood', veneer: 'mahogany', bind: 'black', purf: 'lines', ros: 'rosherring', guard: 'pickblack', tuners: 'blackhw' } },
+  { id: 'classic', name: 'Классика', woods: 'Ель, индийский палисандр', note: 'Ель и индийский палисандр: ровный звук с долгим послезвучием.', set: { top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', tuners: 'chrome' } },
+  { id: 'rare', name: 'Редкая', woods: 'Ель, бразильский палисандр', note: 'Бразильский палисандр, волнистый клён и перламутр по краю верхней деки.', set: { top: 'sitka', body: 'brazilian', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'brazilian', bind: 'curly', purf: 'shell', ros: 'rosshell', guard: 'none', tuners: 'gold' } },
+  { id: 'warm', name: 'Тёплая', woods: 'Кедр, пламенный орех', note: 'Кедр и орех: мягкий отклик для игры пальцами.', set: { top: 'cedar', body: 'walnutflame', neck: 'walnut', board: 'pauferro', bridge: 'rosewood', veneer: 'walnutflame', bind: 'curly', purf: 'lines', ros: 'rosherring', guard: 'none', tuners: 'nickel' } },
+  { id: 'plain', name: 'Простая', woods: 'Ель, красное дерево', note: 'Ель и красное дерево, чёрный кант. Сухой, собранный звук.', set: { top: 'sitka', body: 'mahogany', neck: 'mahogany', board: 'rosewood', bridge: 'rosewood', veneer: 'mahogany', bind: 'black', purf: 'lines', ros: 'rosherring', guard: 'pickblack', tuners: 'blackhw' } },
 ];
 export const DEFAULTS = { shape: 'om', top: 'sitka', body: 'rosewood', neck: 'mahogany', board: 'ebony', bridge: 'rosewood', veneer: 'rosewood', bind: 'white', purf: 'herring', ros: 'rosshell', guard: 'tortoise', gear: 'se770', tuners: 'chrome', finish: 'gloss' };
 

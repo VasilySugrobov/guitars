@@ -25,6 +25,7 @@ const EN = {
   // разделы выбора
   'Сочетания': 'Combinations', 'Форма': 'Shape', 'Форма корпуса': 'Body shape', 'Верхняя дека': 'Top', 'Корпус': 'Body', 'Задняя дека и обечайки': 'Back and sides', 'Гриф': 'Neck', 'Накладка': 'Fingerboard', 'Накладка грифа': 'Fingerboard', 'Бридж': 'Bridge',
   'Голова': 'Headstock', 'Накладка на голове': 'Headstock overlay', 'Кант': 'Binding', 'Пёрфлинг': 'Purfling', 'Розетка': 'Rosette', 'Пикгард': 'Pickguard', 'Колки': 'Tuners', 'Цвет колков': 'Tuner finish', 'Покрытие': 'Finish',
+  'Ель, индийский палисандр': 'Spruce, Indian rosewood', 'Ель, бразильский палисандр': 'Spruce, Brazilian rosewood', 'Кедр, пламенный орех': 'Cedar, flamed walnut', 'Ель, красное дерево': 'Spruce, mahogany',
   'Классика': 'Classic', 'Ель и индийский палисандр: ровный звук с долгим послезвучием.': 'Spruce and Indian rosewood: an even sound with long sustain.',
   'Редкая': 'Rare', 'Бразильский палисандр, волнистый клён и перламутр по краю верхней деки.': 'Brazilian rosewood, curly maple and abalone around the top.',
   'Тёплая': 'Warm', 'Кедр и орех: мягкий отклик для игры пальцами.': 'Cedar and walnut: a soft response for fingerstyle.', 'Простая': 'Simple', 'Ель и красное дерево, чёрный кант. Сухой, собранный звук.': 'Spruce and mahogany with black binding. A dry, focused sound.',
@@ -98,7 +99,7 @@ for (const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT 
 }
 // разделы, материалы и детали: их поля хранят фразу на выбранном языке
 const fields = [];
-export function follow(...lists) { for (const o of lists.flat()) for (const k of ['name', 'note', 'tab', 'spec', 'mat', 'one', 'about']) if (RU.test(o[k] || '')) { fields.push([o, k, o[k]]); o[k] = t(o[k]); } }
+export function follow(...lists) { for (const o of lists.flat()) for (const k of ['name', 'woods', 'note', 'tab', 'spec', 'mat', 'one', 'about']) if (RU.test(o[k] || '')) { fields.push([o, k, o[k]]); o[k] = t(o[k]); } }
 function write() { for (const [s, get, set] of fixed) { const now = get(); if (now === s || now === EN[s]) set(t(s)); } for (const [o, k, s] of fields) o[k] = t(s); document.documentElement.classList.remove('wait'); }
 write();
 export function setLang(v) { lang = document.documentElement.lang = v; try { localStorage.setItem('lang', v); } catch { /* память браузера закрыта */ } write(); }

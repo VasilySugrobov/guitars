@@ -60,7 +60,7 @@ function chipOf(s, o) {
 /** Образец: нажали — выбрали, навели — примерили. group — имя набора переключателей */
 function swatch(s, o, group = s.id) {
   const input = el('input', { type: 'radio', name: group, value: o.id, checked: chosen(s) === o.id, disabled: !!o.soon, onchange: () => choose(s, o.id) });
-  const name = el('span', { textContent: o.name }); if (o.soon) name.append(el('small', { textContent: t('Скоро') }));
+  const name = el('span', { className: 'cap', textContent: o.woods || o.name }); if (o.woods) input.ariaLabel = `${o.name}: ${o.woods}`; if (o.soon) name.append(el('small', { textContent: t('Скоро') }));
   const l = el('label', { className: 'swatch' }, input, chipOf(s, o), name);
   if (s.id !== 'shape') { l.onpointerenter = e => e.pointerType === 'mouse' && preview(s, o.id); l.onpointerleave = () => preview(); }
   return l;

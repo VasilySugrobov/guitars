@@ -242,17 +242,20 @@ button, .tabs button, .panel { font-family: inherit; }
 #more button { display: flex; width: 100%; height: auto; min-height: 38px; align-items: center; justify-content: space-between; padding: 0 18px; border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 400; }
 
 /* слева список, раскрывается под выбранной строкой */
-.panel { top: 50% !important; translate: 0 -50%; width: 276px !important; max-height: calc(100% - 170px) !important; border: 0 !important; border-radius: 0 !important; background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; font-size: 16.5px !important; }
+.panel { top: 50% !important; translate: 0 -50%; width: 300px !important; max-height: calc(100% - 170px) !important; border: 0 !important; border-radius: 0 !important; background: none !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; font-size: 16.5px !important; }
 #config { padding: 0 !important; } .tabs .mini { display: none !important; }
 .tabs button { min-height: 29px !important; gap: 14px; padding: 0 !important; border-radius: 0 !important; color: var(--dim); transition: color .25s; }
 .tabs button span { color: var(--ink); font-size: 16.5px !important; } .tabs .gap { margin-top: 15px !important; }
 .tabs button:hover { background: none; color: var(--soft); } .tabs [aria-selected=true], .tabs [aria-selected=true]:hover { background: none; color: var(--ink); font-weight: 400; } .tabs [aria-selected=true] span { color: var(--ink); }
 .tabs:has(~ *) button, .tabs button { opacity: 1; }
 .body { margin: 7px 0 13px !important; padding: 0 !important; border: 0; } .note { padding: 11px 0 0 !important; min-height: 0 !important; color: var(--soft); font-size: 15px !important; line-height: 1.35; }
-.swatches { display: flex !important; gap: 7px !important; padding: 9px 0 0 !important; } .swatch { flex: 1 1 0; min-width: 0; gap: 0; } .swatch > span:not(.chip) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.swatches { display: flex !important; gap: 7px !important; padding: 9px 0 0 !important; } .swatch { flex: 1 1 0; min-width: 0; gap: 0; } :is(#skins, .shapes) .cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .swatch .chip { height: 78px !important; border-radius: 12px !important; box-shadow: none !important; transition: translate .35s cubic-bezier(.2, .8, .2, 1), filter .3s; filter: brightness(.82); } .swatch:hover .chip { translate: 0 -5px; filter: none; }
 #skins .swatch .chip { border-radius: 2px !important; }
-.swatch:has(:checked) .chip { translate: 0 -5px; filter: none; } .swatch::after { content: ''; position: absolute; left: 0; right: 0; bottom: -4px; height: 1px; background: var(--ink); scale: 0 1; transition: scale .35s; } .swatch:has(:checked)::after { scale: 1; }
+.swatch:has(:checked) .chip { translate: 0 -5px; filter: none; } #skins .swatch::after, .shapes .swatch::after, .cap::before { content: ''; position: absolute; left: 0; right: 0; height: 1px; background: var(--ink); scale: 0 1; transition: scale .35s; } :is(#skins, .shapes) .swatch::after { bottom: -4px; } .swatch:has(:checked)::after, :checked ~ .cap::before { scale: 1; }
+/* название под образцом; больше четырёх образцов встают в два ряда по три */
+.cap { position: relative; min-height: 0 !important; padding-top: 8px; font-size: 13px; line-height: 1.12; color: var(--soft); text-shadow: 0 1px 6px rgb(9 7 5 / .5); } .swatch:hover .cap, :checked ~ .cap { color: var(--ink); } .cap small { display: block; font-size: 12.5px; }
+.swatches:not(#skins, .shapes):has(> :nth-child(5)) { flex-wrap: wrap; row-gap: 11px !important; } .swatches:not(#skins, .shapes):has(> :nth-child(5)) .swatch { flex: 0 0 calc((100% - 14px) / 3); } .swatches:not(#skins, .shapes):has(> :nth-child(5)) .chip { height: 50px !important; }
 .swatch .chip.metal { height: 44px !important; } .shapes .chip { height: 92px !important; }
 
 /* справа ракурсы, внизу ползунок и подсказки: тише, пока не наведёшь */
@@ -338,7 +341,7 @@ input[type=range] { --tk: 1px; } input[type=range]::-webkit-slider-runnable-trac
 @keyframes appear { from { opacity: 0; } }
 /* невысокое окно: список плотнее, а если всё равно не помещается, прокручивается и гаснет к краю */
 @media (min-width: 821px) and (max-height: 780px) {
-  [data-mode=config] .panel { top: 76px !important; translate: none; max-height: calc(100% - 92px) !important; } .tabs button { min-height: 25px !important; } .tabs .gap { margin-top: 9px !important; } .swatch .chip { height: 60px !important; } .body { margin: 4px 0 9px !important; }
+  [data-mode=config] .panel { top: 76px !important; translate: none; max-height: calc(100% - 86px) !important; } .tabs button { min-height: 24px !important; } .tabs .gap { margin-top: 7px !important; } .swatch .chip { height: 56px !important; } .swatches:not(#skins, .shapes):has(> :nth-child(5)) { row-gap: 5px !important; } .swatches:not(#skins, .shapes):has(> :nth-child(5)) .chip { height: 32px !important; } .body { margin: 2px 0 7px !important; } .note { padding-top: 8px !important; line-height: 1.25 !important; }
 }
 @media (min-width: 821px) and (max-height: 600px) { [data-mode=config] #config { padding-bottom: 30px !important; -webkit-mask: linear-gradient(#000 calc(100% - 40px), transparent); mask: linear-gradient(#000 calc(100% - 40px), transparent); } [data-mode=config] .side { top: 46%; } .views button { padding: 1px 0 !important; } .glass { bottom: 24px !important; } }
 @media (min-width: 821px) and (max-height: 600px) { [data-mode=shop].holding .panel { top: 72px !important; translate: none; max-height: calc(100% - 88px) !important; } [data-mode=shop].holding .about p { display: none; } #hand .swatch .chip { height: 44px !important; } .about dl div { padding: 1px 0 !important; } }
