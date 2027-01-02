@@ -68,7 +68,7 @@ function swatch(s, o, group = s.id) {
 function open(i) {
   step = i; const s = TABS[i], items = itemsOf(s), n = items.length;
   tabs.forEach((b, k) => { b.setAttribute('aria-selected', k === i); b.tabIndex = k === i ? 0 : -1; });
-  $('options').setAttribute('aria-labelledby', 'tab-' + s.id);
+  $('options').setAttribute('aria-labelledby', 'tab-' + s.id); if (innerWidth > 820) tabs[i].after($('options')); else $('tabs').after($('options'));
   const box = $('swatches'); box.classList.toggle('shapes', s.id === 'shape'); box.style.setProperty('--n', n > 4 ? 3 : 2); box.style.setProperty('--h', n > 2 ? '62px' : '112px');
   box.replaceChildren(...items.map(o => swatch(s, o)));
   box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
@@ -142,7 +142,7 @@ function place() {
   const hero = document.body.dataset.mode === 'config' && stage.explode < .02 && !stage.turned && ['hero', 'front', 'back', 'side'].includes(stage.view), W = innerWidth, edge = $('panel').getBoundingClientRect().right;
   for (const l of LABELS) {
     const c = l.at.map(([p, n, dx = l.dx, dy = l.dy]) => ({ ...stage.project(p, n), dx, dy })).sort((a, b) => b.facing - a.facing)[0], x = c.x + c.dx, y = c.y + c.dy, left = c.dx < 0, tx = left ? x - l.w : x;
-    const on = hero && stage.ready && W > 820 && c.facing > .12 && tx > edge + 14 && tx + l.w < W - 110 && y < innerHeight - 24 && y > 80;
+    const on = hero && TABS[step].id === l.step && stage.ready && W > 820 && c.facing > .12 && tx > edge + 14 && tx + l.w < W - 110 && y < innerHeight - 24 && y > 80;
     l.el.style.opacity = l.path.style.opacity = on ? 1 : 0; if (!on) continue;
     l.el.style.transform = `translate(${tx.toFixed(1)}px,${(y - 11).toFixed(1)}px)`;
     l.path.setAttribute('d', `M${c.x.toFixed(1)} ${c.y.toFixed(1)}L${(c.x + (x - c.x) * .55).toFixed(1)} ${y.toFixed(1)}H${x.toFixed(1)}`);
@@ -174,7 +174,7 @@ function shop() {
 const act = (textContent, onclick, className = 'next') => el('button', { type: 'button', className, textContent, onclick });
 /** Что видно в меню мастерской: список деталей, шаги сборки или карточка детали, которую держат в руках */
 function face() {
-  const hand = stage.holding.on, build = !!stage.build; document.body.classList.toggle('holding', hand); document.body.classList.toggle('building', build);
+  const hand = stage.holding.on, build = !!stage.build; document.body.classList.toggle('holding', hand); if (document.body.classList.toggle('building', build) !== shop.was) { shop.was = build; if (build) { unfold(true, 500); setTimeout(() => { if (!$('steplist').matches(':hover')) unfold(false); }, 4200); } if (innerWidth <= 820 && document.body.dataset.mode === 'shop') measure(true); }
   $('hand').hidden = !hand; $('work').hidden = hand || !build; $('browse').hidden = hand || build; viewnames();
 }
 const viewnames = () => shopButtons.forEach((b, i) => { b.hidden = document.body.dataset.mode !== 'shop' || (SHOPVIEWS[i][0] === 'whole' && !stage.build); });
@@ -186,7 +186,7 @@ function take(part, id, keys) {
   if (!stage?.ready || !stage.laid || stage.leaving || stage.ending) return; part ??= stage.parts.filter(p => p.list.some(m => m.userData.group.id === id)).sort((a, b) => id === 'tuners' ? b.list.length - a.list.length : 0)[0]; if (!part) return;
   if (stage.groups.get(id).hidden) stage.setHidden(id, false); if (!part.list.some(m => m.visible)) return toast(t('Без пикгарда'));
   back = keys ? document.activeElement : null; stage.select(null); stage.over = undefined; stage.holding.part = null; $('hand').dataset.key = ''; card(part, id); $('hand').hidden = false; $('browse').hidden = $('work').hidden = true;
-  const p = $('panel').getBoundingClientRect(), W = innerWidth, H = innerHeight; stage.holding.take(part, id, W <= 820 ? { x: 18, y: 66, w: W - 36, h: p.top - 66 - 18 } : { x: p.right + 40, y: 70, w: W - p.right - 80, h: H - 70 - 60 }); if (keys) $('hand').querySelector('button')?.focus({ preventScroll: true });
+  const p = $('panel').getBoundingClientRect(), W = innerWidth, H = innerHeight; stage.holding.take(part, id, W <= 820 ? { x: 18, y: 66, w: W - 36, h: p.top - 66 - 18 } : { x: 400, y: 80, w: W - 400 - 130, h: H - 80 - 70 }); if (keys) $('hand').querySelector('button')?.focus({ preventScroll: true });
 }
 function card(part = stage.holding.part, id = stage.holding.gid) {
   const g = stage.groups.get(id), mine = part.list.filter(m => m.userData.group.id === id), name = (mine[0] || part.list[0]).name, s = STEPS.find(x => x.id === g.mat), opts = (s?.options || []).filter(v => LOOKS[v].kind !== 'none'), w = stage.build?.of(part), key = [name, id, lang, config[s?.id], chips.size, w && stage.build.ready(w), part.own, part.lid].join();
@@ -208,12 +208,19 @@ function work() {
   const B = stage.build, L = B.list, n = L.filter(w => w.done).length, next = B.next; $('meter').value = n / L.length; $('count').textContent = t('{0} из {1}', n, L.length); $('assist').hidden = B.complete; $('quit').textContent = t(B.complete ? 'Разобрать снова' : 'Выйти');
   const key = L.map(w => +w.done + '' + +B.ready(w)).join() + lang + L.length; if ($('steplist').dataset.key === key && $('worknote').dataset.done === String(B.done)) return; $('steplist').dataset.key = key; $('worknote').dataset.done = B.done;
   $('steplist').replaceChildren(...L.map(w => {
-    const now = B.ready(w), b = el('button', { type: 'button', className: 'pick', textContent: workName(w), onclick: () => { const p = B.first(w) || w.parts[0]; take(p, p.list[0].userData.group.id, true); }, onmouseenter: () => stage.hover(w.lead[0]), onmouseleave: () => stage.hover(undefined) });
-    b.setAttribute('aria-label', `${workName(w)}, ${t(w.done ? 'стоит' : now ? 'можно ставить' : 'пока рано')}`); return el('li', { className: w.done ? 'done' : w === next ? 'ready next-up' : now ? 'ready' : 'later' }, b);
+    const now = B.ready(w), b = el('button', { type: 'button', className: 'pick', onclick: () => { const p = B.first(w) || w.parts[0]; take(p, p.list[0].userData.group.id, true); }, onmouseenter: () => stage.hover(w.lead[0]), onmouseleave: () => stage.hover(undefined) });
+    b.append(el('span', { textContent: workName(w) })); b.setAttribute('aria-label', `${workName(w)}, ${t(w.done ? 'стоит' : now ? 'можно ставить' : 'пока рано')}`); return el('li', { className: w.done ? 'done' : w === next ? 'ready next-up' : now ? 'ready' : 'later' }, b);
   }));
   const li = $('steplist').querySelector('.next-up'), box = $('steplist'); if (li) box.scrollTo({ top: li.offsetTop - box.offsetTop - box.clientHeight / 2.6, left: li.offsetLeft - box.offsetLeft - 12, behavior: 'smooth' });
   $('worknote').replaceChildren(el('div', {}, el('b', { textContent: next ? t('Дальше: {0}', low(workName(next))) : t('Гитара собрана') }), t(next ? 'Потяните деталь на светящееся место. Если нажать на неё, её можно рассмотреть.' : 'Проведите по струнам: она звучит.')));
 }
+// компьютер: слева от сборки остаются точки шагов, под указателем из них выезжает список
+const rail = $('work'), wide = matchMedia('(min-width: 821px)'); let railT = 0;
+const unfold = (on, wait = 0) => { clearTimeout(railT); railT = setTimeout(() => rail.classList.toggle('open', on), wait); };
+$('steplist').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') unfold(true); }); $('steplist').addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') unfold(false, 260); });
+$('steplist').addEventListener('focusin', e => { if (e.target.matches(':focus-visible')) unfold(true); }); $('steplist').addEventListener('focusout', () => unfold(false, 260));
+$('steplist').addEventListener('click', e => { if (e.detail && wide.matches && !rail.classList.contains('open')) { e.stopPropagation(); unfold(true); } }, true);      // пальцем: первое касание раскрывает, второе выбирает
+$('stage').addEventListener('pointerdown', () => unfold(false));
 $('self').onclick = () => { ready(); stage.startBuild(); };
 $('assist').onclick = () => { const B = stage.build, w = B?.next; if (w) B.put(B.first(w), false); };
 $('quit').onclick = () => { stage.go('bench', 1600); stage.endBuild(false, 2600); };
@@ -232,9 +239,9 @@ async function mode(m) {
   else { if (stage.build) stage.endBuild(true, 1500); else stage.setExplode(0, 1500 * stage.explode); stage.enter(false, 1300); open(step); stage.go('hero', 1500); }
 }
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (stage?.ready) return mode(b.dataset.go); asked = b.dataset.go; if (asked === 'shop') toast(t('Готовлю верстак…'), 9000); else $('toast').classList.remove('on'); });
-$('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 4000); stage.setExplode(on ? 1 : 0, 4800); };
+$('toggle').onclick = () => { const on = stage.explode <= .5; stage.go(on ? 'bench' : 'whole', on ? 1800 : 5000); stage.setExplode(on ? 1 : 0, on ? 6000 : 8200); };
 $('explode').oninput = e => { if (stage.view === 'whole' && !stage.turned && +e.target.value > .04) stage.go('bench', 900); stage.setExplode(+e.target.value); shop(); };
-$('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 2600 * stage.explode); stage.setExplode(0, 4800 * stage.explode); shop(); };      // камера подходит к собранной гитаре
+$('reset').onclick = () => { stage.home(); stage.select(null); stage.go('whole', 1200 + 2600 * stage.explode); stage.setExplode(0, 8200 * stage.explode); shop(); };      // камера подходит к собранной гитаре
 
 // ---------- спецификация и снимок ----------
 function lines() {
@@ -266,8 +273,9 @@ $('shot').onclick = async () => {
 
 // ---------- раскладка: гитара занимает место между шапкой и панелью. Пересчёт только при смене окна или раздела, чтобы выбор её не двигал ----------
 new ResizeObserver(([e]) => document.documentElement.style.setProperty('--pt', e.target.offsetHeight + 'px')).observe($('panel'));
-function measure() {
+function measure(soft) {
   if (!stage) return; const W = innerWidth, H = innerHeight, p = $('panel').getBoundingClientRect(), x = p.right + 30;
+  if (document.body.dataset.mode === 'shop') return stage.resize(W <= 820 ? { x: 10, y: 70, w: W - 20, h: H - 70 - (stage.build ? 178 : 130) } : { x: 40, y: 62, w: W - 40 - 176, h: H - 62 - 92 }, soft === true);
   stage.resize(W <= 820 ? { x: 14, y: 90, w: W - 28, h: p.top - 90 - 34 } : { x, y: 66, w: W - x - 122, h: H - 66 - 64 });
 }
 
@@ -279,10 +287,15 @@ $('skins').append(...skins);
 function dress(id) { if (id) setTheme(id); const now = theme().id; document.querySelector('meta[name=theme-color]').content = theme().hex[0]; thumb($('skinnow'), now, 22, 22); skins[THEMES.findIndex(o => o.id === now)].firstChild.checked = true; sky(); stage?.tint(light()); }
 $('themes').addEventListener('toggle', e => { const on = e.newState === 'open'; $('theme').setAttribute('aria-expanded', on); if (on) { THEMES.forEach((o, i) => { const c = skins[i].children[1]; if (!c.dataset.done) { thumb(c, o.id, 54, 76); c.dataset.done = 1; } }); skins.find(s => s.firstChild.checked).firstChild.focus({ preventScroll: true }); } });
 $('stage').addEventListener('pointerdown', () => { if ($('themes').matches(':popover-open')) $('themes').hidePopover(); });
+const listed = on => { document.body.classList.toggle('listed', on); $('showlist').setAttribute('aria-expanded', on); };
+$('showlist').onclick = () => listed(!document.body.classList.contains('listed'));
+// телефон: список закрывает верстак, поэтому прячется, как только выбрали деталь или коснулись мимо
+$('partlist').addEventListener('click', () => { if (!wide.matches) listed(false); }); $('stage').addEventListener('pointerdown', () => { if (!wide.matches) listed(false); }); for (const k of ['toggle', 'self']) $(k).addEventListener('click', () => { if (!wide.matches) listed(false); });
 let skyT = 0; addEventListener('resize', () => { clearTimeout(skyT); skyT = setTimeout(sky, 160); }); dress();
 
 // ---------- язык ----------
-function langButton() { const en = lang === 'en'; Object.assign($('lang'), { textContent: en ? 'RU' : 'EN', title: en ? 'Русский' : 'English' }); $('lang').setAttribute('aria-label', en ? 'Переключить на русский' : 'Switch to English'); $('lang').lang = en ? 'ru' : 'en'; }
+if (!('popover' in HTMLElement.prototype)) $('morebtn').onclick = () => $('more').classList.toggle('shown');      // старый Safari: меню открываем сами
+function langButton() { const en = lang === 'en'; Object.assign($('lang'), { textContent: en ? 'Русский' : 'English', title: en ? 'Русский' : 'English' }); $('lang').setAttribute('aria-label', en ? 'Переключить на русский' : 'Switch to English'); $('lang').lang = en ? 'ru' : 'en'; }
 $('lang').onclick = () => {
   if (making) return; setLang(lang === 'en' ? 'ru' : 'en'); langButton();
   TABS.forEach((s, i) => { tabs[i].firstChild.data = s.tab; }); viewButtons.forEach((b, i) => { b.textContent = t(VIEWLIST[i][1]); }); shopButtons.forEach((b, i) => { b.textContent = t(SHOPVIEWS[i][1]); });

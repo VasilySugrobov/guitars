@@ -22,7 +22,7 @@ export class Hand {
   /** part — сборка с верстака, gid — узел, о котором рассказывает карточка, free — свободное место экрана, в середине которого её держат */
   take(part, gid, free) {
     const s = this.s; if (this.part && this.part !== part) this.clear(); const back = this.part === part; this.part = part; this.gid = gid; this.leaving = false; this.free = free; this.dirty = true; this.zoom = this.zoomTo = 1; this.pan.set(0, 0);
-    this.turned.copy(s.facing(14, 60)).multiply(part.q); this.r = Math.max(...part.half.map(v => v.length()));
+    this.turned.copy(s.facing(14, 60)).multiply(part.face || part.q); this.r = Math.max(...part.half.map(v => v.length()));
     const b = new THREE.Box3().setFromPoints(part.half.map(v => v.clone().applyQuaternion(this.turned))), u = this.#unit1(); this.gap = Math.max((b.max.x - b.min.x) / (free.w * u), (b.max.y - b.min.y) / (free.h * u), FINE / u) * 1.16; s.spin.set(0, 0, 0); s.roll.set(0, 0);
     s.glow(); this.#tell(); const a = this.h; return s.tween('hand', back ? 400 : 760, t => { this.h = lerp(a, 1, t); });
   }

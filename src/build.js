@@ -1,10 +1,10 @@
 // Сборка своими руками: порядок работы, что уже стоит, что можно ставить сейчас.
 import * as THREE from 'three';
 
-// lead — узлы, за которые берутся; along — мелочь, которая встаёт следом сама; need — что должно уже стоять
+// lead — узлы, за которые берутся; along — мелочь, которая встаёт следом сама; need — что должно уже стоять; gap — через сколько мс встаёт следующая такая же деталь
 export const WORK = [
   { id: 'back', lead: ['back'], need: [] },
-  { id: 'backbraces', lead: ['backbraces'], need: ['back'] },
+  { id: 'backbraces', lead: ['backbraces'], need: ['back'], gap: 260 },
   { id: 'label', lead: ['label'], need: ['backbraces'] },
   { id: 'sides', lead: ['sides'], need: ['back'] },
   { id: 'blocks', lead: ['blocks'], need: ['sides'] },
@@ -12,7 +12,7 @@ export const WORK = [
   { id: 'liningtop', lead: ['liningtop'], need: ['blocks'] },
   // верхняя дека собирается отдельно, на верстаке рядом с корпусом, изнанкой вверх, и закрывает корпус уже готовой
   { id: 'top', lead: ['top'], need: [] },
-  { id: 'topbraces', lead: ['topbraces'], need: ['top'] },
+  { id: 'topbraces', lead: ['topbraces'], need: ['top'], gap: 230 },
   { id: 'plate', lead: ['plate'], need: ['topbraces'] },
   { id: 'lid', name: 'Дека на обечайки', lead: ['top', 'topbraces', 'plate'], need: ['plate', 'liningback', 'liningtop', 'label'] },
   { id: 'purf', name: 'Пёрфлинг', lead: ['purftop', 'purfback'], need: ['lid'] },
@@ -36,7 +36,7 @@ export const WORK = [
   { id: 'pins', lead: ['pins'], need: ['strings'] },
 ];
 const METAL = /^(Fret|Tuner|String|Wrap|Bolt|Insert|Truss|Logo)/, FALL = 300, WAY = 1150, LID = 2300;
-// Дека в сборе лежит справа от корпуса, там, где потом будет гриф: она раскрыта, как крышка книги, вокруг линии x = HINGE. RISE — насколько её поднимают, когда закрывают корпус, мм
+// Дека в сборе лежит слева от корпуса, там, где потом будет гриф: она раскрыта, как крышка книги, вокруг линии x = HINGE. RISE — насколько её поднимают, когда закрывают корпус, мм
 const HINGE = 350, RISE = 370, Y = new THREE.Vector3(0, 1, 0), smooth = t => t * t * (3 - 2 * t);
 
 export class Build {
@@ -76,7 +76,7 @@ export class Build {
   put(part, near) {
     const w = this.of(part), s = this.s; if (!this.ready(w)) return false; w.done = true; this.flying = (this.flying || 0) + 1;
     const now = performance.now(), L = this.lid, left = p => Math.max(0, (p.until || 0) - now), hold = part === L ? Math.max(0, ...[...L.parts].map(left)) : L && this.#after(w, 'lid') ? Math.max(0, left(L) - WAY * .5) : 0;      // деку закрывают, когда на ней всё стоит, а следующие детали ждут её
-    const rest = w.parts.filter(p => p !== part && p.own > 0), gap = Math.min(110, 2400 / (rest.length || 1)), jobs = [];
+    const rest = w.parts.filter(p => p !== part && p.own > 0), gap = w.gap || Math.min(110, 2400 / (rest.length || 1)), jobs = [];
     if (near) { part.own = 0; const a = part.w; jobs.push(s.tween('own' + keyOf(part), FALL, t => { part.w = a * (1 - t); s.moved = true; }, t => t * t).then(() => this.#seat(part, .8))); }
     else jobs.push(this.#fly(part, hold));
     rest.forEach((p, i) => jobs.push(this.#fly(p, hold + (near ? FALL : WAY * .55) + i * gap)));
