@@ -56,6 +56,22 @@ const AMBER = new THREE.Color('#ffefdc'), DAWN = new THREE.Color('#d9c4ae');
 // ракурсы без наклона: для чертежа и листа с внутренностями
 const POSES = { rear: pose([0, -1, 0], [-1, 0, 0], 11, 15), flat: pose(...FRONT), edge: pose(...SIDE), up: pose(...UP) };
 
+// Слои собранной гитары. По серединам деталей их не упорядочить: накладка грифа длинная, и её середина часто дальше от камеры, чем середина деки, на которой она лежит.
+// Сначала мелкие детали, они пишут глубину и поэтому не просвечивают друг сквозь друга, потом большие плиты корпуса, от дальних к ближним
+const PLATE = /^(Top|Sides|Back(StripeB?)?)$/, NEAR = [/^Neck$/, /^HeadOverlay/, /^HeelCap/, /^End/, /^Bind/, /^Purf\w+B$/, /^Purf/, /^Pickguard/, /^Bridge$/, /^Fingerboard/];
+/** Место детали в этом порядке. c — камера в осях модели. Деки выгнуты, поэтому при скользящем взгляде они остаются за обечайками */
+function layer(name, c) {
+  if (!PLATE.test(name)) return NEAR.findIndex(r => r.test(name));
+  const far = Math.hypot(c.x - 600, c.y), top = c.z > -5 + far * .03, back = c.z < -95 - far * .08, n = name === 'Top' ? (top ? 9 : 1) : name === 'Sides' ? 5 : back ? 6 : 2; return 20 + n + (name === 'Back' ? .5 : 0);
+}
+
+/** Внутренние грани обечаек рисуются раньше наружных: иначе сквозь ближнюю стенку проступала бы дальняя. Порядок граней в сетке меняется один раз */
+function inFirst(geo) {
+  const I = geo.index, P = geo.attributes.position, N = geo.attributes.normal; if (!I) return; const a = [], b = [];
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)], k = t.reduce((s, v) => s + N.getX(v) * (P.getX(v) - 600) + N.getY(v) * P.getY(v), 0); (k < 0 ? a : b).push(...t); }
+  I.array.set(a.concat(b)); I.needsUpdate = true;
+}
+
 export class Stage extends EventTarget {
   constructor(canvas) {
     super();
@@ -145,6 +161,7 @@ export class Stage extends EventTarget {
     const ring = rosetteRing(parts); if (ring) { ring[1].forEach(n => parts.delete(n)); parts.set('RosRing', ring[0]); }
     const reach = Math.max(...GROUPS.map(g => Math.hypot(...g.to)));
     for (const [name, geo] of parts) {
+      if (name === 'Sides') inFirst(geo);
       const [, slot, axis, inside] = lookOf(name), def = GROUPS.find(g => g.re.test(baseName(name)));
       const g = this.groups.get(def ? def.id : 'blocks'), shell = shellOf(name), look = this.#look(slot, axis, inside, shell), m = new THREE.Mesh(geo, look.base), to = V(...offsetOf(name, g));
       m.castShadow = m.receiveShadow = true; m.name = name; m.visible = false;
@@ -232,7 +249,7 @@ export class Stage extends EventTarget {
     const a = this.explode; if (!ms) { this.tweens.delete('explode'); this.explode = v; this.moved = true; this.invalidate(); return Promise.resolve(); }
     return this.tween('explode', ms, t => { this.explode = a + (v - a) * t; this.moved = true; if (t === 1 && v === 0) for (const p of this.parts || []) { p.drag.set(0, 0, 0); p.dragTo.set(0, 0, 0); } this.dispatchEvent(new Event('explode')); }, t => t);
   }
-  #glass(on) { for (const l of Object.values(this.looks)) if (l.shell && l.base.transparent !== on) for (const m of [l.base, l.hot]) { m.transparent = on; m.depthWrite = !on; m.blending = on ? THREE.NormalBlending : THREE.NoBlending; } }
+  #glass(on) { for (const l of Object.values(this.looks)) if (l.shell && l.base.transparent !== on) for (const m of [l.base, l.hot]) { m.transparent = on; m.depthWrite = !on || !['top', 'body'].includes(l.slot); m.blending = on ? THREE.NormalBlending : THREE.NoBlending; } }
   /** Прозрачность, 0…1: видно пружины, клоцы, контробечайки, анкер и болты */
   setGhost(v, ms = 0) {
     const a = this.ghost, glass = on => this.#glass(on);
@@ -320,9 +337,9 @@ export class Stage extends EventTarget {
     const E = this.frame ? 0 : this.explode, R = this.frame ? 0 : this.room, laid = this.laid && !this.frame, F = this.bench?.frame;
     if (laid) for (const p of this.parts) put(p, E, this.build ? this.build.home(p) : this.spot); else for (const m of this.meshes) if (m.visible) { m.position.copy(m.userData.to).multiplyScalar(smooth(E * 1.45 - m.userData.late)); if (this.laid) m.quaternion.identity(); }
     const off = id => { const g = this.groups.get(id), p = laid && g?.meshes.find(m => m.userData.used)?.userData.part; return !g ? 0 : g.hidden ? 1 : p ? clamp(p.t * 5 + p.drag.length() / 130, 0, 1) : clamp(E * 2, 0, 1); };
-    const open = shared.uOpen.value = Math.max(off('top'), off('back')), G = shared.uGhost.value = this.ghost, mid = V();
+    const open = shared.uOpen.value = Math.max(off('top'), off('back')), G = shared.uGhost.value = this.ghost, mid = V(), eye = G && !laid && E < .002 && (mid.set(-this.pan.x, -this.pan.y, this.dist / this.zoom).applyQuaternion(this.q.clone().invert()).add(this.pivot));
     for (const m of this.meshes) if (m.userData.inner) { m.castShadow = open > 0 || G > 0; m.renderOrder = open || G ? 0 : 1; }      // в закрытом корпусе их тени не видны
-      else if (m.userData.shell) { m.castShadow = G < .3; m.renderOrder = G ? mid.copy(m.userData.mid).applyQuaternion(m.quaternion).add(m.position).applyQuaternion(this.q).z : 0; }      // прозрачные детали рисуются от дальних к ближним
+      else if (m.userData.shell) { m.castShadow = G < .3; m.renderOrder = !G ? 0 : eye ? layer(baseName(m.name), eye) : mid.copy(m.userData.mid).applyQuaternion(m.quaternion).add(m.position).applyQuaternion(this.q).z; }      // прозрачные детали рисуются от дальних к ближним
     this.root.quaternion.copy(this.q); this.rig.position.copy(this.pivot).negate(); this.root.position.set(this.pan.x, this.pan.y, 0);
     const hand = laid && this.holding.part ? this.holding : null;
     this.camera.position.set(0, 0, this.dist / this.zoom); this.camera.near = Math.max(20, this.dist / this.zoom - 1500); this.camera.far = this.dist / this.zoom + (R ? 7000 : 2500); this.camera.updateProjectionMatrix();
