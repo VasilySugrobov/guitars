@@ -1,6 +1,7 @@
 import { Stage } from './stage.js';
 import { drawSwatches } from './swatches.js';
 import { board } from './materials.js';
+import { ICONS } from './icons.js';
 import { STEPS, SHAPES, LOOKS, DEFAULTS, GROUPS, PRESETS, SPECIAL, GAUGE } from './catalog.js';
 import { WORK } from './build.js';
 import { makeProject } from './project.js';
@@ -40,6 +41,7 @@ const tabs = TABS.map((s, i) => {
   const b = el('button', { type: 'button', id: 'tab-' + s.id, className: s.gap ? 'gap' : '', onclick: () => open(i) }, s.tab, el('span'), el('img', { className: 'mini', alt: '', hidden: true, draggable: false }));
   // наведение на строку подсвечивает деталь на гитаре
   b.onmouseenter = () => stage?.ready && s.options && stage.glow(...GROUPS.filter(g => g.mat === (s.id === 'gear' ? 'tuners' : s.id)).map(g => g.id)); b.onmouseleave = () => stage?.ready && stage.glow();
+  const ico = svg('svg', { viewBox: '0 0 32 32', class: 'ico', 'aria-hidden': 'true' }); ico.innerHTML = ICONS[s.id]; b.append(ico);      // на телефоне вместо названия
   b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'options'); return b;
 });
 $('tabs').append(...tabs);
@@ -71,7 +73,7 @@ function open(i) {
   $('options').setAttribute('aria-labelledby', 'tab-' + s.id); if (innerWidth > 820) tabs[i].after($('options')); else $('tabs').after($('options'));
   const box = $('swatches'); box.classList.toggle('shapes', s.id === 'shape'); box.style.setProperty('--n', n > 4 ? 3 : 2); box.style.setProperty('--h', n > 2 ? '62px' : '112px');
   box.replaceChildren(...items.map(o => swatch(s, o)));
-  box.scrollLeft = 0; note(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  box.scrollLeft = 0; note(); now(); tabs[i].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
   if (stage?.ready && s.id === 'gear') for (const o of items) stage.prepare(o.id).catch(() => {});
   if (stage?.ready) for (const o of items) if (o.kind === 'wood') board(o.map).catch(() => {});      // снимки этого шага грузим заранее, чтобы примерка была мгновенной
   $('next').innerHTML = i < TABS.length - 1 ? `${t('Далее')}: ${TABS[i + 1].tab} ${ARROW}` : t('Спецификация');
@@ -134,8 +136,11 @@ const LABELS = [
   { step: 'top', dx: -74, dy: -96, at: [[[745, -140, -5], [0, 0, 1]]] },
 ];
 for (const l of LABELS) { l.el = el('span'); l.path = svg('path', {}); $('callouts').append(l.el); $('leads').append(l.path); }
+/** На телефоне над образцами: какой раздел открыт и что в нём выбрано */
+const now = () => { $('nowtab').textContent = TABS[step].tab; $('nowis').textContent = tabs[step].children[0].textContent; };
 function labels() {
   TABS.forEach((s, i) => { const [v, m] = tabs[i].children, c = s.options && chips.get(config[s.id]); v.textContent = s.id === 'set' ? preset(config)?.name || t('Своё') : nameOf(s); m.hidden = !c; if (c) { m.src = c; m.classList.toggle('metal', LOOKS[config[s.id]].metal !== undefined); } });
+  now();
   for (const l of LABELS) { const s = STEPS.find(s => s.id === l.step); l.el.textContent = `${s.tab}: ${low(nameOf(s))}`; l.w = l.el.offsetWidth; } stage?.invalidate();
 }
 function place() {
